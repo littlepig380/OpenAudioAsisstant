@@ -24,6 +24,7 @@ import com.openaudio.assistant.core.KwsWakeEngine
 import com.openaudio.assistant.core.Memory
 import com.openaudio.assistant.core.Recorder
 import com.openaudio.assistant.core.WakeEngine
+import com.openaudio.assistant.core.WakeVoice
 import com.openaudio.assistant.core.hasMicPermission
 import com.openaudio.assistant.core.recordUtterance
 import com.openaudio.assistant.providers.AsrFactory
@@ -202,7 +203,7 @@ class AssistantService : Service() {
                 if (hit != null) {
                     Log.d(TAG, "wake detected: $hit")
                     try {
-                        runSession(rec)
+                        runSession(rec, byWake = true)
                     } catch (e: Exception) {
                         Log.e(TAG, "session crashed", e)
                         setState(State.ERROR, "会话异常：${e.message ?: ""}")
@@ -223,10 +224,27 @@ class AssistantService : Service() {
      * 一轮持续对话会话：聆听 → 识别 → LLM（可联网搜索）→ 播报 → 回聆听；
      * 用户静默 6 秒或主动停止则退出回待机。
      */
-    private suspend fun runSession(rec: Recorder) {
+    private suspend fun runSession(rec: Recorder, byWake: Boolean = false) {
         stopSession = false
-        Log.d(TAG, "session start")
-        beep()
+        Log.d(TAG, "session start (byWake=$byWake)")
+        if (byWake) {
+            // 命中后稍停片刻再应答：给用户把唤醒词说完的余地，避免应答抢在尾音上
+            delay(WAKE_REPLY_DELAY_MS)
+            // 唤醒词命中：用当前 TTS 音色随机应答一句（按源+音色缓存，只合成一次）；失败回退「滴」
+            setState(State.SPEAKING)
+            val ok = try {
+                WakeVoice.play(this)
+            } catch (e: Exception) {
+                Log.e(TAG, "wake voice failed: ${e.message}")
+                false
+            }
+            if (!ok) beep()
+            // 排掉应答尾音在麦克风缓冲区的残留，防止回声被下一句录音误采
+            val drain = ByteArray(rec.frameBytes)
+            repeat(5) { rec.readFrame(drain) }   // ~200ms
+        } else {
+            beep()
+        }
 
         val db = Db.get(this)
         val profileId = MAIN_PROFILE_ID
@@ -345,7 +363,7 @@ class AssistantService : Service() {
         )
         return NotificationCompat.Builder(this, App.CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle("OpenAudio Assistant")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(openIntent)
             .setOngoing(true)
@@ -366,6 +384,9 @@ class AssistantService : Service() {
     companion object {
         private const val TAG = "AssistantService"
         private const val NOTI_ID = 1
+
+        /** 唤醒命中 → 语音应答的间隔：抢话会打断用户尾音，过短显得急促 */
+        private const val WAKE_REPLY_DELAY_MS = 500L
 
         /** 单档案（多轮对话场景） */
         const val MAIN_PROFILE_ID = 1L

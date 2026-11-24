@@ -22,6 +22,9 @@
     <color name="stroke">#262833</color>
     <color name="icon_tint">#9AA1AD</color>
 
+    <!-- 启动图标背景层（与少女图标插画背景同色，实际被全幅前景覆盖） -->
+    <color name="ic_launcher_bg">#31303D</color>
+
     <color name="status_ok">#3ED598</color>
     <color name="status_warn">#FFC24B</color>
     <color name="status_err">#FF6B6B</color>

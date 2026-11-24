@@ -56,6 +56,9 @@ class MainActivity : AppCompatActivity() {
         switchWake = findViewById(R.id.switchWake)
         rv = findViewById(R.id.rvMessages)
 
+        // 左上角标题跟随设置中的 Agent 名字
+        findViewById<TextView>(R.id.tvTitle).text = Config.agentName()
+
         adapter = MsgAdapter()
         rv.layoutManager = LinearLayoutManager(this)
         rv.adapter = adapter
@@ -76,6 +79,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshMessages()
+        // 从设置返回时刷新标题（Agent 名字可能已改）
+        findViewById<TextView>(R.id.tvTitle).text = Config.agentName()
         // 兜底：曾启用过服务但当前未运行（覆盖安装被杀、厂商拦截自启广播）→ 打开 App 自动恢复驻守
         if (Config.b(Config.K_SERVICE_STARTED, false) && !AssistantService.isRunning()) {
             val intent = Intent(this, AssistantService::class.java)

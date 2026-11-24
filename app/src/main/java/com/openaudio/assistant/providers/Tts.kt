@@ -16,6 +16,13 @@ import kotlin.coroutines.resume
 interface TtsProvider {
     /** 播报；返回 true 表示播报完成，false 表示被中断/失败 */
     suspend fun speak(text: String): Boolean
+
+    /**
+     * 只合成不播放，返回 PCM（24kHz/16bit/mono）；唤醒应答缓存用。
+     * 不支持离线合成的实现（如系统 TTS）返回 null。
+     */
+    suspend fun synthesize(text: String): ByteArray? = null
+
     fun stop()
     fun release()
 }
@@ -30,7 +37,9 @@ private fun sanitize(text: String): String {
  * DeepSeek TTS：POST /v1/tools/tts，返回音频流（PCM 24kHz 16bit mono）。
  */
 class DeepSeekTts : TtsProvider {
-    override suspend fun speak(text: String): Boolean {
+
+    /** 只合成不播放：PCM 24kHz/16bit/mono（唤醒应答缓存用） */
+    override suspend fun synthesize(text: String): ByteArray {
         val base = Config.s(Config.K_TTS_DS_BASE, "https://api.deepseek.com").trimEndEndSlash()
         val key = Config.s(Config.K_TTS_DS_KEY)
         val voice = Config.s(Config.K_TTS_DS_VOICE, "stella")
@@ -47,11 +56,16 @@ class DeepSeekTts : TtsProvider {
             Http.JSON_TYPE,
             body.toString().toByteArray()
         )
-        if (bytes.isEmpty()) return false
+        if (bytes.isEmpty()) return ByteArray(0)
         // 兼容：若返回带 WAV 头则剥掉
-        val pcm = if (bytes.size > 44 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF") {
+        return if (bytes.size > 44 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF") {
             bytes.copyOfRange(44, bytes.size)
         } else bytes
+    }
+
+    override suspend fun speak(text: String): Boolean {
+        val pcm = synthesize(text)
+        if (pcm.isEmpty()) return false
         return AudioPlayer.playBlocking(pcm, 24000)
     }
 
@@ -65,7 +79,9 @@ class DeepSeekTts : TtsProvider {
  * 音色版本自动映射资源 ID：2.0 音色(*_uranus_bigtts) → seed-tts-2.0；其余 → seed-tts-1.0。
  */
 class VolcanoTts : TtsProvider {
-    override suspend fun speak(text: String): Boolean {
+
+    /** 只合成不播放：PCM 24kHz/16bit/mono（唤醒应答缓存用） */
+    override suspend fun synthesize(text: String): ByteArray {
         val apiKey = Config.s(Config.K_TTS_VOL_KEY)
         val appId = Config.s(Config.K_TTS_VOL_APPID)
         val accessToken = Config.s(Config.K_TTS_VOL_TOKEN)
@@ -101,7 +117,11 @@ class VolcanoTts : TtsProvider {
             Http.JSON_TYPE,
             body.toString().toByteArray()
         )
-        val pcm = decodeJsonStream(raw) ?: return false
+        return decodeJsonStream(raw) ?: ByteArray(0)
+    }
+
+    override suspend fun speak(text: String): Boolean {
+        val pcm = synthesize(text)
         if (pcm.isEmpty()) return false
         return AudioPlayer.playBlocking(pcm, 24000)
     }
