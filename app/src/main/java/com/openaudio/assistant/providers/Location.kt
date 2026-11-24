@@ -34,14 +34,20 @@ object LocationProvider {
 
     private const val TAG = "LocationProvider"
     private const val TTL_MS = 24 * 60 * 60 * 1000L
+    // 主源：太平洋国内库（按运营商实际数据判定，对电信/联通/移动地址段更准；GBK 由 OkHttp 按响应头自动解码）
+    private const val PCONLINE_ENDPOINT =
+        "https://whois.pconline.com.cn/ipJson.jsp?json=true"
+    // 兜底：ip-api.com 国外库（按地址段 WHOIS 注册地判定，部分国内段会误判省市）
     private const val IP_ENDPOINT =
         "http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName"
     private const val LOC_STALE_MS = 24 * 60 * 60 * 1000L   // 缓存位置 24h 内可用（家用台机位置不变，宽容复用）
 
     // ---------------- 读取 ----------------
 
-    /** 有效缓存的城市（TTL 内）；无缓存或过期返回 null（不发起网络请求） */
+    /** 生效城市：手动覆盖（最高优先级，不过期）→ 有效缓存城市（TTL 内）→ null（不发起网络请求） */
     fun cachedCity(): String? {
+        val manual = Config.s(Config.K_LOCATION_MANUAL).trim()
+        if (manual.isNotBlank()) return manual
         val ts = Config.s(Config.K_LOCATION_TS).toLongOrNull() ?: return null
         if (System.currentTimeMillis() - ts > TTL_MS) return null
         return Config.s(Config.K_LOCATION_CITY).takeIf { it.isNotBlank() }
@@ -174,12 +180,56 @@ object LocationProvider {
         }
     }
 
-    // ---------------- IP 兜底 ----------------
+    // ---------------- IP 定位（双源：国内库为主，国外库兜底） ----------------
 
     /**
-     * IP 定位刷新（网络请求）。成功写入缓存并返回城市名；失败返回 null。
+     * IP 定位刷新（网络请求）：先查太平洋国内库（准确），失败再退回 ip-api.com。
+     * 任一成功即写入缓存并返回城市名；全部失败返回 null。
      */
     suspend fun refresh(): String? {
+        // 手动覆盖生效时完全跳过网络定位
+        if (Config.s(Config.K_LOCATION_MANUAL).trim().isNotBlank()) return cachedCity()
+        return try {
+            refreshByPconline() ?: refreshByIpApi()
+        } catch (e: Exception) {
+            Log.w(TAG, "IP 定位失败: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 太平洋国内库（whois.pconline.com.cn）：
+     * 响应 Content-Type 为 GBK，OkHttp body.string() 按响应头自动解码；
+     * 返回示例 {"ip":"1.2.3.4","pro":"广东省","proCode":"440000","city":"广州市","cityCode":"440100","err":""}
+     */
+    private suspend fun refreshByPconline(): String? {
+        return try {
+            val text = Http.get(PCONLINE_ENDPOINT, emptyMap())
+            val json = JSONObject(text)
+            if (json.optString("err").isNotBlank()) {
+                Log.w(TAG, "pconline 返回 err: ${text.take(120)}")
+                return null
+            }
+            val city = json.optString("city", "")
+            val region = json.optString("pro", "")
+            if (city.isBlank()) {
+                Log.w(TAG, "pconline city 为空: ${text.take(120)}")
+                return null
+            }
+            Config.putS(Config.K_LOCATION_CITY, city)
+            Config.putS(Config.K_LOCATION_REGION, region)
+            Config.putS(Config.K_LOCATION_TS, System.currentTimeMillis().toString())
+            Config.putS(Config.K_LOCATION_SRC, "ip-pconline")
+            Log.i(TAG, "IP 定位成功(pconline): region=$region city=$city")
+            city
+        } catch (e: Exception) {
+            Log.w(TAG, "pconline 定位失败，回退 ip-api: ${e.message}")
+            null
+        }
+    }
+
+    /** ip-api.com 国外库兜底（旧数据源；对部分国内地址段会按注册地误判省市） */
+    private suspend fun refreshByIpApi(): String? {
         return try {
             val text = Http.get(IP_ENDPOINT, emptyMap())
             val json = JSONObject(text)
@@ -193,11 +243,11 @@ object LocationProvider {
             Config.putS(Config.K_LOCATION_CITY, city)
             Config.putS(Config.K_LOCATION_REGION, region)
             Config.putS(Config.K_LOCATION_TS, System.currentTimeMillis().toString())
-            Config.putS(Config.K_LOCATION_SRC, "ip")
-            Log.i(TAG, "IP 定位成功: region=$region city=$city")
+            Config.putS(Config.K_LOCATION_SRC, "ip-api")
+            Log.i(TAG, "IP 定位成功(ip-api 兜底): region=$region city=$city")
             city
         } catch (e: Exception) {
-            Log.w(TAG, "IP 定位失败: ${e.message}")
+            Log.w(TAG, "ip-api 兜底也失败: ${e.message}")
             null
         }
     }

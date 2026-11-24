@@ -1,9 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_page"
-    android:fillViewport="true">
+    android:orientation="vertical"
+    android:background="@color/bg_page">
+
+    <!-- ============ 顶栏：左「⚙ 设置」· 右「保存」（固定不随滚动） ============ -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="10dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:src="@drawable/ic_settings_gear"
+            android:contentDescription="@null" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="设置"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnSave"
+            style="@style/BtnPrimary"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:paddingStart="26dp"
+            android:paddingEnd="26dp"
+            android:textSize="14sp"
+            android:text="@string/save" />
+    </LinearLayout>
+
+    <!-- 顶栏与表单分隔线（与卡片描边同色） -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#23242C" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -12,7 +65,7 @@
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
         android:paddingTop="14dp"
-        android:paddingBottom="6dp">
+        android:paddingBottom="24dp">
 
         <!-- ============ 语音识别（ASR） ============ -->
         <LinearLayout style="@style/SettingsCard">
@@ -214,6 +267,13 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:text="@string/boot_switch" />
+
+            <TextView style="@style/FieldLabel" android:text="定位城市覆盖（如「广州市」；留空自动定位。IP 库判错城市时用此项纠正）" />
+            <EditText
+                android:id="@+id/etManualCity"
+                style="@style/FieldInput"
+                android:hint="留空 = 自动定位"
+                android:maxLines="1" />
         </LinearLayout>
 
         <!-- ============ 联网搜索 ============ -->
@@ -290,14 +350,6 @@
                 android:layout_marginTop="12dp"
                 android:text="@string/auto_extract_switch" />
         </LinearLayout>
-
-        <!-- ============ 保存 ============ -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnSave"
-            style="@style/BtnPrimary"
-            android:layout_width="match_parent"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="28dp"
-            android:text="@string/save" />
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+</LinearLayout>

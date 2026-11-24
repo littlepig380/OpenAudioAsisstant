@@ -174,6 +174,7 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = Config.bootAutoStart
             setOnCheckedChangeListener { _, c -> Config.putB(Config.K_BOOT_AUTO, c) }
         }
+        bindText(R.id.etManualCity, Config.K_LOCATION_MANUAL)
 
         // ---- 联网搜索 ----
         val spSearch = findViewById<Spinner>(R.id.spSearch)
@@ -222,6 +223,20 @@ class SettingsActivity : AppCompatActivity() {
             Config.putS(Config.K_WAKE_KEYWORD, etKeyword.text.toString().trim())
             findViewById<EditText>(R.id.etThreshold).text.toString().toIntOrNull()?.let {
                 Config.putI(Config.K_WAKE_THRESHOLD, if (it <= 0) 1200 else it)
+            }
+
+            // 定位城市覆盖：非空则写透到定位缓存（region 清空，避免与旧缓存省份矛盾）；
+            // 清空则清掉缓存城市，服务重启预取时立即用新数据源（pconline 国内库）重新定位
+            val manualCity = findViewById<EditText>(R.id.etManualCity).text.toString().trim()
+            Config.putS(Config.K_LOCATION_MANUAL, manualCity)
+            if (manualCity.isNotBlank()) {
+                Config.putS(Config.K_LOCATION_CITY, manualCity)
+                Config.putS(Config.K_LOCATION_REGION, "")
+                Config.putS(Config.K_LOCATION_TS, System.currentTimeMillis().toString())
+                Config.putS(Config.K_LOCATION_SRC, "manual")
+            } else {
+                Config.putS(Config.K_LOCATION_CITY, "")
+                Config.putS(Config.K_LOCATION_REGION, "")
             }
             Config.putS(Config.K_SEARCH_PROVIDER, searchValues[spSearch.selectedItemPosition])
             saveText(R.id.etBochaKey, Config.K_SEARCH_BOCHA_KEY)

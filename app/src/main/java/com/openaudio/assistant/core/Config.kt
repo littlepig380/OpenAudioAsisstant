@@ -69,10 +69,11 @@ object Config {
     const val K_MEM_EXTRACT = "memory.auto_extract"
     const val K_LOCATION_CITY = "location.city"          // 城市名（GPS 或 IP 定位，缓存）
     const val K_LOCATION_TS = "location.ts"              // 定位时间戳（TTL 24h）
-    const val K_LOCATION_SRC = "location.src"            // 定位来源：gps / gps-coord / ip
+    const val K_LOCATION_SRC = "location.src"            // 定位来源：gps / gps-coord / ip / manual
     const val K_LOCATION_REGION = "location.region"      // 省份（IP 定位时写入）
     const val K_LOCATION_LAT = "location.lat"            // GPS 纬度
     const val K_LOCATION_LON = "location.lon"            // GPS 经度
+    const val K_LOCATION_MANUAL = "location.manual_city" // 城市手动覆盖（非空则优先级最高，跳过 IP/GPS 定位）
     const val K_ACTIVE_PROFILE = "profile.active_id"
     const val K_SERVICE_STARTED = "service.user_started"
 
