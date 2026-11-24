@@ -191,8 +191,9 @@ class KwsWakeEngine : WakeEngine {
                 keywordsFile = "kws/keywords.txt",
                 // 误唤醒调优：score 官方默认 1.0（1.5 会把模糊音往唤醒词上贴，误唤醒放大）；
                 // threshold 越大越难命中：0.25(老模型过松)→0.5(新模型下漏唤醒)→0.4(当前平衡点)
+                // 已抽到设置页「唤醒与待机」可调（0.1~0.9），保存后服务重启生效
                 keywordsScore = 1.0f,
-                keywordsThreshold = 0.4f,
+                keywordsThreshold = Config.kwsThreshold(),
                 maxActivePaths = 4,
                 numTrailingBlanks = 2
             )

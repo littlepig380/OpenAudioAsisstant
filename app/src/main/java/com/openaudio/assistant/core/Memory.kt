@@ -45,8 +45,11 @@ object Memory {
             sb.append("\n用户 GPS 坐标：约 ($lat, $lon)。")
         }
         if (memories.isNotEmpty()) {
-            sb.append("\n\n以下是关于「$name」的长期记忆，回答时可参考：")
-            memories.forEach { sb.append("\n- ").append(it.content) }
+            sb.append("\n\n以下是关于「$name」的长期记忆（含定时/计划任务、个人情况、偏好习惯等），回答涉及日程安排、个人情况、习惯偏好时优先参考：")
+            memories.forEach {
+                val tag = if (it.source == "auto") "" else "[${it.source}] "
+                sb.append("\n- ").append(tag).append(it.content)
+            }
         }
 
         val messages = ArrayList<JSONObject>()
@@ -81,7 +84,7 @@ object Memory {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
         val now = fmt.format(Date())
         val sb = StringBuilder()
-        sb.append("# OpenAudio Assistant · 记忆导出\n\n")
+        sb.append("# 柚子同学 · 记忆导出\n\n")
         sb.append("- 档案：${profile.name}\n")
         sb.append("- 导出时间：$now\n\n")
 
@@ -109,7 +112,7 @@ object Memory {
             val who = if (it.role == "user") "我" else "助手"
             sb.append("- **[$time] $who：** ${it.content.replace("\n", " ")}\n")
         }
-        sb.append("\n---\n\n> 由 OpenAudio Assistant 生成于本机，数据仅存于设备本地。\n")
+        sb.append("\n---\n\n> 由柚子同学生成于本机，数据仅存于设备本地。\n")
         return sb.toString()
     }
 

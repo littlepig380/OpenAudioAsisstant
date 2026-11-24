@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpenAudio Assistant</string>
-    <string name="settings_title">引擎与功能设置</string>
+    <string name="app_name">柚子同学</string>
+    <string name="settings_title">设置</string>
+    <string name="cloud_config_title">云端模型配置</string>
+    <string name="wake_standby_title">唤醒与待机</string>
+    <string name="memory_title">记忆管理</string>
+    <string name="general_title">通用设置</string>
 
     <!-- 主界面 -->
     <string name="status_idle">待机监听中</string>

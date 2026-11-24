@@ -50,6 +50,7 @@ object Config {
 
     const val K_WAKE_ENABLED = "wake.enabled"
     const val K_WAKE_THRESHOLD = "wake.threshold"
+    const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.4）
     const val K_WAKE_MODE = "wake.mode"              // kws = 唤醒词模式 / energy = 声音触发
     const val K_WAKE_KEYWORD = "wake.keyword"          // 中文唤醒词（汉字；留空则默认 Agent 名字重复两次）
     const val K_AGENT_NAME = "agent.name"              // Agent 名字（决定自称与默认唤醒词）
@@ -108,6 +109,12 @@ object Config {
     val wakeEnabled: Boolean get() = b(K_WAKE_ENABLED, true)
     val wakeThreshold: Int get() = i(K_WAKE_THRESHOLD, 1200)
     val wakeMode: String get() = s(K_WAKE_MODE, "kws")
+
+    /** KWS 命中阈值：越小越灵敏（0.1~0.9）。默认 0.4 当前调优平衡点；配置异常时回退默认 */
+    fun kwsThreshold(): Float {
+        val v = s(K_WAKE_KWS_THRESHOLD, "0.4").toFloatOrNull() ?: 0.4f
+        return v.coerceIn(0.1f, 0.9f)
+    }
 
     /** Agent 名字：默认「柚子」 */
     fun agentName(): String = s(K_AGENT_NAME, "柚子").ifBlank { "柚子" }

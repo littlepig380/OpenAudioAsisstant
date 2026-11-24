@@ -165,4 +165,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "openaudio.db
     fun deleteMemory(id: Long) {
         writableDatabase.execSQL("DELETE FROM memories WHERE id=?", arrayOf(id))
     }
+
+    /** 编辑记忆条目（内容 + 类型），保留原时间戳 */
+    fun updateMemory(id: Long, content: String, source: String) {
+        writableDatabase.execSQL(
+            "UPDATE memories SET content=?, source=? WHERE id=?",
+            arrayOf(content, source, id)
+        )
+    }
 }
