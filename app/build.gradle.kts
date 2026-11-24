@@ -7,6 +7,16 @@ android {
     compileSdk = 37
     buildToolsVersion = "36.0.0"
 
+    // 项目统一签名：无论哪台电脑编译，产物签名一致，跨机器可覆盖升级（keystore 随仓库提交）
+    signingConfigs {
+        create("unified") {
+            storeFile = rootProject.file("openaudio-signing.jks")
+            storePassword = "REDACTED"
+            keyAlias = "openaudio"
+            keyPassword = "REDACTED"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.openaudio.assistant"
         minSdk = 28          // realme 1 = Android 9 (API 28)
@@ -20,8 +30,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("unified")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("unified")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
