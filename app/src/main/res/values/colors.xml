@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色主题：纯黑基底 + 蓝→青渐变主色（简约高级） -->
+    <color name="primary">#5B8CFF</color>
+    <color name="primary_dark">#3D6EE0</color>
+    <color name="primary_light">#1B2A4A</color>
+    <color name="accent">#5B8CFF</color>
+    <color name="accent_end">#38C6FF</color>
+
+    <color name="bg_page">#0D0E12</color>
+    <color name="bg_surface">#16171D</color>
+    <color name="bg_input">#1E2026</color>
+
+    <color name="text_primary">#F1F3F7</color>
+    <color name="text_secondary">#8E94A0</color>
+    <color name="text_hint">#5C6270</color>
+
+    <color name="bubble_user">#3B6FD4</color>
+    <color name="bubble_assistant">#1B1C22</color>
+
+    <color name="divider">#23242C</color>
+    <color name="stroke">#262833</color>
+    <color name="icon_tint">#9AA1AD</color>
+
+    <color name="status_ok">#3ED598</color>
+    <color name="status_warn">#FFC24B</color>
+    <color name="status_err">#FF6B6B</color>
+</resources>

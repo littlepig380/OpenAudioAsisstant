@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 声波图形：中心麦克风条 + 两侧弧线，简约线条风 -->
+    <path
+        android:strokeColor="#3D9BE9"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,62 C50.7,62 48,59.3 48,56 L48,42 C48,38.7 50.7,36 54,36 C57.3,36 60,38.7 60,42 L60,56 C60,59.3 57.3,62 54,62 Z" />
+    <path
+        android:strokeColor="#3D9BE9"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M42,54 C42,60.6 47.4,66 54,66 C60.6,66 66,60.6 66,54" />
+    <path
+        android:strokeColor="#3D9BE9"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,66 L54,72" />
+    <!-- 右侧声波 -->
+    <path
+        android:strokeColor="#8CC4F2"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M72,44 C76,48 76,56 72,60" />
+    <path
+        android:strokeColor="#8CC4F2"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M78,38 C85,45 85,59 78,66" />
+    <!-- 左侧声波 -->
+    <path
+        android:strokeColor="#8CC4F2"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M36,44 C32,48 32,56 36,60" />
+    <path
+        android:strokeColor="#8CC4F2"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30,38 C23,45 23,59 30,66" />
+</vector>

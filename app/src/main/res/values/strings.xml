@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenAudio Assistant</string>
+    <string name="settings_title">引擎与功能设置</string>
+
+    <!-- 主界面 -->
+    <string name="status_idle">待机监听中</string>
+    <string name="status_listening">聆听中…</string>
+    <string name="status_thinking">思考中…</string>
+    <string name="status_speaking">播报中…</string>
+    <string name="status_off">服务未运行</string>
+    <string name="btn_talk">开始对话</string>
+    <string name="btn_stop_talk">结束对话</string>
+    <string name="btn_export">导出记忆</string>
+    <string name="btn_add_profile">新增</string>
+    <string name="hint_input">或在此输入文字…</string>
+    <string name="btn_send">发送</string>
+    <string name="label_profile">当前说话人</string>
+    <string name="label_listen_switch">息屏声控唤醒</string>
+
+    <!-- 设置页 -->
+    <string name="sec_asr">语音识别（ASR）</string>
+    <string name="sec_llm">大模型（LLM）</string>
+    <string name="sec_tts">语音合成（TTS）</string>
+    <string name="sec_wake">唤醒与待机</string>
+    <string name="sec_search">联网搜索</string>
+    <string name="sec_memory">记忆</string>
+    <string name="sec_about">关于</string>
+    <string name="key_apikey">API Key</string>
+    <string name="save">保存</string>
+    <string name="saved">已保存</string>
+    <string name="provider">服务商</string>
+    <string name="base_url">接口地址 Base URL</string>
+    <string name="model_name">模型名</string>
+    <string name="voice_id">音色 ID</string>
+    <string name="app_id">App ID</string>
+    <string name="access_token">Access Token</string>
+    <string name="voice_type">音色类型</string>
+    <string name="wake_threshold">唤醒灵敏度（声音阈值，越小越灵敏）</string>
+    <string name="wake_switch">启用声音唤醒（待机时持续监听）</string>
+    <string name="boot_switch">开机自动启动服务</string>
+    <string name="auto_extract_switch">自动从对话提取长期记忆（额外消耗 Token）</string>
+</resources>
