@@ -51,6 +51,16 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btnClock"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/clock_title"
+            android:src="@drawable/ic_clock"
+            app:tint="@color/icon_tint" />
+
+        <ImageButton
             android:id="@+id/btnExport"
             android:layout_width="42dp"
             android:layout_height="42dp"
@@ -129,16 +139,48 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <androidx.appcompat.widget.AppCompatButton
+            <!-- 对话按钮：图标/律动条 + 文字 组合精确居中（聆听中图标切换为音量律动条） -->
+            <FrameLayout
                 android:id="@+id/btnTalk"
-                style="@style/BtnPrimary"
                 android:layout_width="0dp"
                 android:layout_height="52dp"
                 android:layout_weight="1"
-                android:drawableStart="@drawable/ic_mic"
-                android:drawablePadding="10dp"
-                android:drawableTint="#FFFFFF"
-                android:text="@string/btn_talk" />
+                android:background="@drawable/bg_btn_primary"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/ivTalkIcon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_mic"
+                        app:tint="#FFFFFF" />
+
+                    <com.openaudio.assistant.WaveBarsView
+                        android:id="@+id/waveTalk"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvTalkLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:text="@string/btn_talk"
+                        android:textColor="#FFFFFF"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchWake"
