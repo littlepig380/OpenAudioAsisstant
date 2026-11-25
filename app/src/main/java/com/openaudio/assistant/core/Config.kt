@@ -51,6 +51,8 @@ object Config {
     const val K_WAKE_ENABLED = "wake.enabled"
     const val K_WAKE_THRESHOLD = "wake.threshold"
     const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.4）
+    const val K_WAKE_REPLY_DELAY = "wake.reply_delay_ms"     // 唤醒命中 → 语音应答间隔（ms，默认 500）
+    const val K_WAKE_PHRASES = "wake.phrases"                // 启用的应答语音下标 CSV（默认全部）
     const val K_WAKE_MODE = "wake.mode"              // kws = 唤醒词模式 / energy = 声音触发
     const val K_WAKE_KEYWORD = "wake.keyword"          // 中文唤醒词（汉字；留空则默认 Agent 名字重复两次）
     const val K_AGENT_NAME = "agent.name"              // Agent 名字（决定自称与默认唤醒词）
@@ -68,8 +70,15 @@ object Config {
 
     const val K_BOOT_AUTO = "boot.auto_start"
     const val K_MEM_EXTRACT = "memory.auto_extract"
+
+    // ---------- 外观与屏幕（通用设置·外观与个性化） ----------
+    const val K_THEME_COLOR = "theme.color"        // 主题强调色 "#RRGGBB"；空 = 默认 #5B8CFF
+    const val K_THEME_HISTORY = "theme.color_history" // 历史用色 CSV（最新在前，最多 8 条）
+    const val K_SCREEN_MODE = "screen.mode"         // system=跟随系统（默认） portrait=锁定竖屏（仅本应用）
+    const val K_ICON_INDEX = "icon.index"           // 预设图标序号 0..3（activity-alias 切换）
     const val K_LOCATION_CITY = "location.city"          // 城市名（GPS 或 IP 定位，缓存）
-    const val K_LOCATION_TS = "location.ts"              // 定位时间戳（TTL 24h）
+    const val K_LOCATION_TS = "location.ts"              // 城市缓存时间戳（TTL 24h）
+    const val K_LOCATION_COORD_TS = "location.coord_ts"   // GPS 坐标时间戳（独立于城市缓存时间戳；30 分钟内视为新鲜）
     const val K_LOCATION_SRC = "location.src"            // 定位来源：gps / gps-coord / ip / manual
     const val K_LOCATION_REGION = "location.region"      // 省份（IP 定位时写入）
     const val K_LOCATION_LAT = "location.lat"            // GPS 纬度
@@ -116,6 +125,19 @@ object Config {
         return v.coerceIn(0.1f, 0.9f)
     }
 
+    /** 唤醒命中 → 语音应答间隔（100~3000ms，默认 500） */
+    fun wakeReplyDelayMs(): Long {
+        val v = i(K_WAKE_REPLY_DELAY, 500)
+        return v.toLong().coerceIn(100, 3000)
+    }
+
+    /** 启用的唤醒应答语音下标（CSV，默认全部）；解析异常/为空 → 全部 */
+    fun wakePhrases(): List<Int> =
+        s(K_WAKE_PHRASES, "0,1,2,3,4,5").split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .distinct()
+            .ifEmpty { listOf(0, 1, 2, 3, 4, 5) }
+
     /** Agent 名字：默认「柚子」 */
     fun agentName(): String = s(K_AGENT_NAME, "柚子").ifBlank { "柚子" }
 
@@ -128,6 +150,24 @@ object Config {
     }
     val bootAutoStart: Boolean get() = b(K_BOOT_AUTO, true)
     val autoExtract: Boolean get() = b(K_MEM_EXTRACT, false)
+
+    /** 锁定竖屏（false=跟随系统自动旋转；仅影响本应用界面，不碰系统设置） */
+    fun screenPortrait(): Boolean = s(K_SCREEN_MODE, "system") == "portrait"
+
+    /** 当前预设图标序号（0..3；配置即真相，与 activity-alias 开关同步） */
+    fun iconIndex(): Int = i(K_ICON_INDEX, 0)
+
+    /** 历史用色（最新在前，最多 8 条，去重） */
+    fun themeHistory(): List<String> =
+        s(K_THEME_HISTORY).split(",").map { it.trim() }.filter { it.length == 7 && it.startsWith("#") }
+
+    /** 把颜色加入历史（去重、置顶、截断 8 条） */
+    fun pushThemeHistory(hex: String) {
+        val cur = themeHistory().toMutableList()
+        cur.remove(hex)
+        cur.add(0, hex)
+        putS(K_THEME_HISTORY, cur.take(8).joinToString(","))
+    }
 
     /** LLM 三要素是否已配置（对话闭环的最低要求） */
     fun llmReady(): Boolean =
