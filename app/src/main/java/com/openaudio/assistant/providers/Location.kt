@@ -23,12 +23,14 @@ import kotlin.coroutines.resume
  * 定位 Provider：GPS/网络定位（街道级，优先）+ IP 定位（城市级，兜底）。
  *
  * 链路：
- *  - GPS：LocationManager 三源取坐标（缓存优先，否则单次请求 15s 超时）
+ *  - GPS：LocationManager 三源取坐标（缓存优先，否则单次请求 12s 超时）
  *         → 系统 Geocoder 逆地理编码转城市名（零 Key，走 ColorOS 内置位置服务）
  *         → 失败时坐标仍写入缓存（LLM 可用），城市名沿用 IP 定位结果
  *  - IP：ip-api.com（HTTP 免 Key，已在 network_security_config.xml 放行明文）
  *
- * 结果统一缓存于 SharedPreferences（城市 24h TTL），服务/App 启动时后台预取，不阻塞主流程。
+ * 新鲜度策略（手机场景）：
+ *  - lastKnownLocation 仅 30 分钟内可用；GPS 坐标超过 30 分钟后每次打开 App 静默重定位
+ *  - 城市名缓存 24h（GPS 重定位成功时即时刷新）
  */
 object LocationProvider {
 
@@ -40,7 +42,8 @@ object LocationProvider {
     // 兜底：ip-api.com 国外库（按地址段 WHOIS 注册地判定，部分国内段会误判省市）
     private const val IP_ENDPOINT =
         "http://ip-api.com/json/?lang=zh-CN&fields=status,city,regionName"
-    private const val LOC_STALE_MS = 24 * 60 * 60 * 1000L   // 缓存位置 24h 内可用（家用台机位置不变，宽容复用）
+    /** lastKnownLocation 与 GPS 坐标的新鲜窗口：手机可能随时换地方，仅 30 分钟内可信 */
+    private const val COORD_FRESH_MS = 30 * 60 * 1000L
 
     // ---------------- 读取 ----------------
 
@@ -81,6 +84,7 @@ object LocationProvider {
         Config.putS(Config.K_LOCATION_LAT, lat.toString())
         Config.putS(Config.K_LOCATION_LON, lon.toString())
         Config.putS(Config.K_LOCATION_TS, System.currentTimeMillis().toString())
+        Config.putS(Config.K_LOCATION_COORD_TS, System.currentTimeMillis().toString())
 
         val city = geocodeCity(ctx, lat, lon)
         return if (city.isNullOrBlank()) {
@@ -95,12 +99,13 @@ object LocationProvider {
         }
     }
 
-    /** GPS 后台预取（打开 App 时调用）：24h 内 GPS 成功过则跳过；无权限静默跳过 */
+    /** GPS 后台预取（打开 App 时调用）：坐标 30 分钟内成功过则跳过；无权限静默跳过 */
     fun prefetchGpsAsync(ctx: Context) {
         if (!hasLocationPermission(ctx)) return
-        val ts = Config.s(Config.K_LOCATION_TS).toLongOrNull()
-        val gpsFresh = ts != null &&
-                System.currentTimeMillis() - ts < TTL_MS &&
+        // 坐标新鲜度看独立时间戳（城市缓存时间戳会被 IP 定位刷新，不能混用）
+        val coordTs = Config.s(Config.K_LOCATION_COORD_TS).toLongOrNull()
+        val gpsFresh = coordTs != null &&
+                System.currentTimeMillis() - coordTs < COORD_FRESH_MS &&
                 Config.s(Config.K_LOCATION_LAT).isNotBlank()
         if (gpsFresh) return
         Thread {
@@ -115,19 +120,20 @@ object LocationProvider {
         }.start()
     }
 
-    /** 取坐标：三源缓存位置（30 分钟内）→ 否则单次请求（NETWORK+GPS 先到先用，15 秒超时） */
+    /** 取坐标：三源最近已知位置（30 分钟内且精度可信）→ 否则单次请求（NETWORK+GPS 先到先用，12 秒超时） */
     @SuppressLint("MissingPermission")
     private suspend fun fetchCoordinate(ctx: Context): DoubleArray? {
         val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
 
-        // 1) 各 provider 的最近已知位置，取 30 分钟内最新的
+        // 1) 各 provider 的最近已知位置，取 30 分钟内最新（更旧的位置对手机不可信）
         val cached = listOf(
             LocationManager.GPS_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
             LocationManager.PASSIVE_PROVIDER
         ).filter { runCatching { lm.allProviders.contains(it) }.getOrDefault(false) }
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .filter { System.currentTimeMillis() - it.time < LOC_STALE_MS }
+            .filter { System.currentTimeMillis() - it.time < COORD_FRESH_MS }
+            .filter { !it.hasAccuracy() || it.accuracy < 2000f }   // 误差>2km 的旧定位丢弃
             .maxByOrNull { it.time }
         if (cached != null) {
             Log.i(TAG, "使用缓存位置: (${cached.latitude}, ${cached.longitude})")
@@ -142,7 +148,7 @@ object LocationProvider {
             return null
         }
         return try {
-            withTimeoutOrNull(45_000) {   // 室内 GPS 冷启动慢 + 老机型网络定位响应慢，耐心等待
+            withTimeoutOrNull(12_000) {   // NETWORK 通常秒级先回；GPS 室内冷启动拖太久就放弃本轮，避免长等待
                 suspendCancellableCoroutine<Location?> { cont ->
                     lateinit var listener: LocationListener
                     listener = LocationListener { loc ->
