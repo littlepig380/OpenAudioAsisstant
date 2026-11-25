@@ -23,16 +23,22 @@ object WakeVoice {
     /** 两个网络 TTS 均输出 24kHz PCM */
     private const val SAMPLE_RATE = 24000
 
-    /** 六句固定应答，每次唤醒随机取一句 */
+    /** 六句固定应答全集；实际启用集来自设置页勾选 */
     val PHRASES = listOf("我在我在", "我在你说", "在呢在呢", "叫我啥事", "有啥事", "找我啥事")
 
-    /** TTS 源+音色签名：变化即视为需要重新合成 */
+    /** 当前启用的应答语音（下标→内容），来自设置页勾选；越界过滤 */
+    private fun enabled(): List<Pair<Int, String>> =
+        Config.wakePhrases().filter { it in PHRASES.indices }.map { it to PHRASES[it] }
+
+    /** TTS 源+音色+启用语音集签名：任一变化即清缓存重新合成一次 */
     fun signature(): String = when (Config.ttsProvider) {
         Config.TTS_VOLCANO ->
-            "volcano|" + Config.s(Config.K_TTS_VOL_VOICE, "zh_female_tuanzi_uranus_bigtts")
+            "volcano|" + Config.s(Config.K_TTS_VOL_VOICE, "zh_female_tuanzi_uranus_bigtts") +
+                    "|" + Config.wakePhrases().joinToString(",")
         Config.TTS_DEEPSEEK ->
             "deepseek|" + Config.s(Config.K_TTS_DS_BASE).trimEnd('/') + "|" +
-                    Config.s(Config.K_TTS_DS_VOICE, "stella")
+                    Config.s(Config.K_TTS_DS_VOICE, "stella") +
+                    "|" + Config.wakePhrases().joinToString(",")
         else -> "system"
     }
 
@@ -58,8 +64,11 @@ object WakeVoice {
      * @return true=已播放；false=失败（调用方回退「滴」提示音）
      */
     suspend fun play(ctx: Context): Boolean {
-        val idx = Random.nextInt(PHRASES.size)
-        val phrase = PHRASES[idx]
+        val candidates = enabled()
+        if (candidates.isEmpty()) return false
+        val pick = candidates[Random.nextInt(candidates.size)]
+        val idx = pick.first
+        val phrase = pick.second
         val tts = TtsFactory.create(ctx)
 
         // 系统 TTS：本地即时合成直接播，无需缓存
@@ -101,12 +110,12 @@ object WakeVoice {
         return AudioPlayer.playBlocking(pcm, SAMPLE_RATE)
     }
 
-    /** 后台补齐其余短语缓存（每条只合成一次；失败静默，下次唤醒按需重试） */
+    /** 后台补齐其余「启用中」短语的缓存（每条只合成一次；失败静默，下次唤醒按需重试） */
     private fun prefetchRemaining(ctx: Context, sig: String, doneIdx: Int) {
         Thread {
             kotlinx.coroutines.runBlocking {
                 val tts = TtsFactory.create(ctx)
-                for (i in PHRASES.indices) {
+                for (i in Config.wakePhrases().filter { it in PHRASES.indices }) {
                     if (i == doneIdx) continue
                     if (signature() != sig) return@runBlocking   // 中途换配置，放弃本轮
                     val f = phraseFile(ctx, i)

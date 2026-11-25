@@ -160,6 +160,16 @@
         <item name="android:textAllCaps">false</item>
     </style>
 
+    <!-- 唤醒应答语音多选框（一行三个） -->
+    <style name="PhraseCheck">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+
     <!-- 发送按钮：主色小胶囊 -->
     <style name="BtnSend">
         <item name="android:layout_width">wrap_content</item>

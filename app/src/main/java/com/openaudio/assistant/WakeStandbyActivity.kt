@@ -5,6 +5,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
@@ -33,6 +34,7 @@ class WakeStandbyActivity : BaseSettingsActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_wake_standby)
         setupTopBar(getString(R.string.wake_standby_title))
+        ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
 
         // ---- 唤醒方式 ----
         spWakeMode = findViewById(R.id.spWakeMode)
@@ -88,6 +90,16 @@ class WakeStandbyActivity : BaseSettingsActivity() {
             setOnCheckedChangeListener { _, c -> Config.putB(Config.K_BOOT_AUTO, c) }
         }
 
+        // ---- 唤醒应答：间隔 + 语音勾选 ----
+        findViewById<EditText>(R.id.etReplyDelay).setText(Config.wakeReplyDelayMs().toString())
+        val sel = Config.wakePhrases().toSet()
+        listOf(
+            R.id.cbPhrase0 to 0, R.id.cbPhrase1 to 1, R.id.cbPhrase2 to 2,
+            R.id.cbPhrase3 to 3, R.id.cbPhrase4 to 4, R.id.cbPhrase5 to 5
+        ).forEach { (id, n) ->
+            findViewById<CheckBox>(id).isChecked = n in sel
+        }
+
         findViewById<Button>(R.id.btnSave).setOnClickListener { save() }
     }
 
@@ -107,6 +119,21 @@ class WakeStandbyActivity : BaseSettingsActivity() {
             Config.K_WAKE_KWS_THRESHOLD,
             if (kws == null) "0.4" else String.format("%.2f", kws.coerceIn(0.1f, 0.9f))
         )
+
+        // 唤醒应答间隔（100~3000，非法回退 500）
+        val delayMs = findViewById<EditText>(R.id.etReplyDelay).text.toString().toIntOrNull()
+        Config.putI(Config.K_WAKE_REPLY_DELAY, (delayMs ?: 500).coerceIn(100, 3000))
+
+        // 启用的应答语音（至少勾选一条，否则不保存退出）
+        val checked = listOf(
+            R.id.cbPhrase0 to 0, R.id.cbPhrase1 to 1, R.id.cbPhrase2 to 2,
+            R.id.cbPhrase3 to 3, R.id.cbPhrase4 to 4, R.id.cbPhrase5 to 5
+        ).filter { findViewById<CheckBox>(it.first).isChecked }.map { it.second }
+        if (checked.isEmpty()) {
+            Toast.makeText(this, "至少启用一条唤醒应答语音", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Config.putS(Config.K_WAKE_PHRASES, checked.joinToString(","))
 
         Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
         // 唤醒引擎在服务启动时创建，保存后重启服务立即生效

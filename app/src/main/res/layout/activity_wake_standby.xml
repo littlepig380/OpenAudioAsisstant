@@ -113,6 +113,47 @@
                     android:inputType="number" />
             </LinearLayout>
 
+            <!-- ============ 唤醒应答 ============ -->
+            <LinearLayout style="@style/SettingsCard">
+
+                <TextView style="@style/SectionTitle" android:text="唤醒应答" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="应答间隔（毫秒）：唤醒命中后停顿片刻再语音应答；默认 500" />
+                <EditText
+                    android:id="@+id/etReplyDelay"
+                    style="@style/FieldInput"
+                    android:hint="500"
+                    android:inputType="number" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="应答语音：每次唤醒随机挑一条启用中的（至少勾选一条）" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <CheckBox android:id="@+id/cbPhrase0" android:text="我在我在" style="@style/PhraseCheck" />
+                    <CheckBox android:id="@+id/cbPhrase1" android:text="我在你说" style="@style/PhraseCheck" />
+                    <CheckBox android:id="@+id/cbPhrase2" android:text="在呢在呢" style="@style/PhraseCheck" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <CheckBox android:id="@+id/cbPhrase3" android:text="叫我啥事" style="@style/PhraseCheck" />
+                    <CheckBox android:id="@+id/cbPhrase4" android:text="有啥事" style="@style/PhraseCheck" />
+                    <CheckBox android:id="@+id/cbPhrase5" android:text="找我啥事" style="@style/PhraseCheck" />
+                </LinearLayout>
+
+                <TextView style="@style/HelpText"
+                    android:text="换 TTS 源/音色或修改勾选后，下次唤醒自动重新合成一次并缓存，之后直接播文件" />
+            </LinearLayout>
+
             <!-- ============ 待机与驻守 ============ -->
             <LinearLayout style="@style/SettingsCard">
 
