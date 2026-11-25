@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
@@ -49,6 +50,157 @@
             android:paddingEnd="14dp"
             android:paddingTop="14dp"
             android:paddingBottom="24dp">
+
+            <!-- ============ 外观与个性化 ============ -->
+            <LinearLayout style="@style/SettingsCard">
+
+                <TextView style="@style/SectionTitle" android:text="外观与个性化" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="应用图标（点选预设，桌面图标即时更换）" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/ivPreset0"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_marginEnd="14dp"
+                        android:contentDescription="@null" />
+
+                    <ImageView
+                        android:id="@+id/ivPreset1"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_marginEnd="14dp"
+                        android:contentDescription="@null" />
+
+                    <ImageView
+                        android:id="@+id/ivPreset2"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_marginEnd="14dp"
+                        android:contentDescription="@null" />
+
+                    <ImageView
+                        android:id="@+id/ivPreset3"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:contentDescription="@null" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvIconState"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="当前：柚子（默认）"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="自定义：裁剪导出后烘焙进 APK 生效"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnIconCustom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_btn_ghost"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="上传自定义"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textAllCaps="false" />
+                </LinearLayout>
+
+                <TextView style="@style/HelpText"
+                    android:text="四款预设由 activity-alias 热切换，选完立即生效（个别启动器缓存刷新慢，重启启动器可见）。上传自定义：进入裁剪界面，圆形蒙版内即最终图标内容，保存后导出 Download/OpenAudioAssistant/custom_icon.png——系统不允许应用运行时把桌面图标换成任意图（只认 APK 内静态资源），导出图交给你的编译助手烘焙装机即可生效。" />
+
+                <!-- 主题强调色 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/vAccentDot"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="14dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="主题强调色"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvAccentHex"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="当前：#5B8CFF（默认蓝）"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnAccentEdit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_btn_ghost"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:paddingStart="18dp"
+                        android:paddingEnd="18dp"
+                        android:text="修改"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textAllCaps="false" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- ============ 屏幕 ============ -->
+            <LinearLayout style="@style/SettingsCard">
+
+                <TextView style="@style/SectionTitle" android:text="屏幕方向" />
+
+                <TextView style="@style/FieldLabel" android:text="界面方向（仅本应用）" />
+                <Spinner
+                    android:id="@+id/spScreen"
+                    style="@style/FieldSpinner" />
+
+                <TextView style="@style/HelpText"
+                    android:text="只控制本应用界面的旋转行为，不会修改系统的自动旋转设置。选择后立即生效。" />
+            </LinearLayout>
 
             <!-- ============ 定位 ============ -->
             <LinearLayout style="@style/SettingsCard">

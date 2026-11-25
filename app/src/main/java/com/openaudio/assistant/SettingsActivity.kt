@@ -41,6 +41,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
 
         findViewById<View>(R.id.rowCloud).setOnClickListener {
             startActivity(Intent(this, CloudConfigActivity::class.java))
@@ -80,6 +81,6 @@ class SettingsActivity : AppCompatActivity() {
             "共 $n 条记忆 · 自动提取${if (Config.autoExtract) "开" else "关"}"
 
         findViewById<TextView>(R.id.subGeneral).text =
-            "定位城市覆盖：${Config.s(Config.K_LOCATION_MANUAL).ifBlank { "自动定位" }}"
+            "外观与个性化 · 屏幕 · 定位：${Config.s(Config.K_LOCATION_MANUAL).ifBlank { "自动定位" }}"
     }
 }

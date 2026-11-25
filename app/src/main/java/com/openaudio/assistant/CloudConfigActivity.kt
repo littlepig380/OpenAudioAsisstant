@@ -67,6 +67,7 @@ class CloudConfigActivity : BaseSettingsActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_cloud_config)
         setupTopBar(getString(R.string.cloud_config_title))
+        ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
 
         // ---- ASR ----
         spAsr = findViewById(R.id.spAsr)

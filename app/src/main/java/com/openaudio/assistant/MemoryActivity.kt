@@ -52,6 +52,7 @@ class MemoryActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_memory)
+        ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
         db = Db.get(this)
 
         findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
