@@ -40,7 +40,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var db: Db
     private lateinit var adapter: MsgAdapter
     private lateinit var tvStatus: TextView
-    private lateinit var btnTalk: Button
+    private lateinit var btnTalk: FrameLayout
+    private lateinit var tvTalkLabel: TextView
+    private lateinit var ivTalkIcon: ImageView
+    private lateinit var waveTalk: WaveBarsView
     private lateinit var switchWake: com.google.android.material.materialswitch.MaterialSwitch
     private lateinit var rv: RecyclerView
 
@@ -49,10 +52,14 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
         db = Db.get(this)
 
         tvStatus = findViewById(R.id.tvStatus)
         btnTalk = findViewById(R.id.btnTalk)
+        tvTalkLabel = findViewById(R.id.tvTalkLabel)
+        ivTalkIcon = findViewById(R.id.ivTalkIcon)
+        waveTalk = findViewById(R.id.waveTalk)
         switchWake = findViewById(R.id.switchWake)
         rv = findViewById(R.id.rvMessages)
 
@@ -69,7 +76,10 @@ class MainActivity : AppCompatActivity() {
         // 服务状态监听
         AssistantService.addListener(stateListener)
 
-        // 后台预取定位：IP（城市名兜底）+ GPS（有定位权限时街道级，24h 内不重复）
+        // 桌面图标自愈：覆盖安装会重置组件开关，按配置恢复用户上次选择的预设
+        IconEngine.reconcile(this)
+
+        // 后台预取定位：IP（城市名兜底）+ GPS（有定位权限时街道级，坐标 30 分钟内不重复）
         com.openaudio.assistant.providers.LocationProvider.prefetchAsync()
         LocationProvider.prefetchGpsAsync(this)
 
@@ -78,6 +88,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        ThemeEngine.apply(this)   // 主题色/方向变化后返回刷新
         refreshMessages()
         // 从设置返回时刷新标题（Agent 名字可能已改）
         findViewById<TextView>(R.id.tvTitle).text = Config.agentName()
@@ -108,9 +119,14 @@ class MainActivity : AppCompatActivity() {
                 val inSession = state == AssistantService.State.LISTENING ||
                         state == AssistantService.State.THINKING ||
                         state == AssistantService.State.SPEAKING
-                btnTalk.text = getString(
+                tvTalkLabel.text = getString(
                     if (inSession) R.string.btn_stop_talk else R.string.btn_talk
                 )
+                // 会话中全程显示律动条（聆听时随音量起舞，思考/播报时低空呼吸）；
+                // 图标与律动条同宽 22dp、互斥显示（GONE 不占位），总宽恒定 → 文字零位移
+                ivTalkIcon.visibility = if (inSession) View.GONE else View.VISIBLE
+                waveTalk.visibility = if (inSession) View.VISIBLE else View.GONE
+                if (inSession) waveTalk.start() else waveTalk.stop()
                 if (role != null && content != null) {
                     adapter.append(role, content)
                     rv.scrollToPosition(adapter.itemCount - 1)
@@ -242,6 +258,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // 时钟音箱待机模式
+        findViewById<ImageButton>(R.id.btnClock).setOnClickListener {
+            startActivity(Intent(this, ClockActivity::class.java))
+        }
+
         // 设置
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -263,15 +284,23 @@ class MainActivity : AppCompatActivity() {
                 val reply = runBlocking {
                     createLlm().chatWithSearch(Memory.buildLlmMessages(db, PROFILE_ID, text))
                 }
-                db.addMessage(PROFILE_ID, "assistant", reply)
+                // 时钟模式指令：剥离 [CLOCK:OPEN]/[CLOCK:CLOSE] 令牌后入库/显示/播报（与语音链路同一套 ClockCommand）
+                val (say, openClock, closeClock) = ClockCommand.extract(reply)
+                if (openClock || closeClock) {
+                    ClockCommand.execute(this@MainActivity, openClock, closeClock)
+                }
+                val speakText = say.ifBlank {
+                    if (openClock) "好的，已为你打开时钟模式" else "好的，已退出时钟模式"
+                }
+                db.addMessage(PROFILE_ID, "assistant", speakText)
                 runOnUiThread {
-                    adapter.append("assistant", reply)
+                    adapter.append("assistant", speakText)
                     rv.scrollToPosition(adapter.itemCount - 1)
                 }
-                Memory.maybeAutoExtract(db, PROFILE_ID, text, reply)
+                Memory.maybeAutoExtract(db, PROFILE_ID, text, speakText)
                 val tts = TtsFactory.create(this@MainActivity)
                 try {
-                    runBlocking { tts.speak(reply) }
+                    runBlocking { tts.speak(speakText) }
                 } catch (e: Exception) {
                 } finally {
                     tts.release()

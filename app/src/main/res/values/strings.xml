@@ -6,6 +6,7 @@
     <string name="wake_standby_title">唤醒与待机</string>
     <string name="memory_title">记忆管理</string>
     <string name="general_title">通用设置</string>
+    <string name="clock_title">时钟音箱</string>
 
     <!-- 主界面 -->
     <string name="status_idle">待机监听中</string>

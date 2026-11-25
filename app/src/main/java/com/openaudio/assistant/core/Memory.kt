@@ -34,6 +34,11 @@ object Memory {
         val sb = StringBuilder()
         sb.append("你是「$name」的私人语音助手，名叫${Config.agentName()}。")
         sb.append("请用口语化、自然的中文回答，简洁为主（一般两三句话以内），适合语音播报。")
+        // 时钟音箱模式指令：LLM 输出令牌，App 剥离令牌后执行并播报（ClockCommand）
+        sb.append("\n\n【时钟模式指令】本应用内置「时钟音箱模式」(全屏翻页时钟+整月月历)。")
+        sb.append("当用户要求进入、打开或切换到时钟(如「打开时钟」「进入时钟模式」「变成时钟」「切到时钟界面」)时，在回答文字的最后追加 [CLOCK:OPEN]；")
+        sb.append("当用户要求退出或关闭时钟(如「退出时钟」「关掉时钟模式」「回到聊天界面」)时，在回答文字的最后追加 [CLOCK:CLOSE]。")
+        sb.append("除这两种情况外绝不输出这两个标记；标记只能放在回答最末尾，标记后面不要再有文字；不要向用户解释或朗读标记本身，回答要简短自然(如「好的，已为你打开时钟」)。")
         // IP/GPS 定位：回答天气、时间、本地生活等问题的关键上下文
         val city = Config.s(Config.K_LOCATION_CITY)
         if (city.isNotBlank()) {

@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.openaudio.assistant.App
+import com.openaudio.assistant.ClockCommand
 import com.openaudio.assistant.MainActivity
 import com.openaudio.assistant.R
 import com.openaudio.assistant.core.AudioPlayer
@@ -228,8 +229,8 @@ class AssistantService : Service() {
         stopSession = false
         Log.d(TAG, "session start (byWake=$byWake)")
         if (byWake) {
-            // 命中后稍停片刻再应答：给用户把唤醒词说完的余地，避免应答抢在尾音上
-            delay(WAKE_REPLY_DELAY_MS)
+            // 命中后稍停片刻再应答（间隔可在设置页调，默认 500ms）：避免应答抢在用户尾音上
+            delay(Config.wakeReplyDelayMs())
             // 唤醒词命中：用当前 TTS 音色随机应答一句（按源+音色缓存，只合成一次）；失败回退「滴」
             setState(State.SPEAKING)
             val ok = try {
@@ -260,8 +261,11 @@ class AssistantService : Service() {
                     maxLeadMs = 6000,
                     tailSilenceMs = 800,
                     maxMs = 15000,
-                    isCancelled = { !running || stopSession }
+                    isCancelled = { !running || stopSession },
+                    // 聆听中实时麦克风 RMS：对话按钮律动条据此起舞
+                    onRms = { level -> liveRms = level }
                 )
+                liveRms = 0   // 停止采集即复位，律动条回落
                 if (pcm == null) {
                     Log.d(TAG, "no speech captured, session end")
                     break
@@ -299,17 +303,28 @@ class AssistantService : Service() {
                 }
                 Log.d(TAG, "llm reply: ${reply.take(100)}")
 
-                db.addMessage(profileId, "assistant", reply)
-                pushMessage("assistant", reply)
+                // 时钟模式指令：剥离 [CLOCK:OPEN]/[CLOCK:CLOSE] 令牌后播报，用户永远看不到令牌
+                val (say, openClock, closeClock) = ClockCommand.extract(reply)
+                if (openClock || closeClock) {
+                    Log.d(TAG, "clock cmd: open=$openClock close=$closeClock")
+                    ClockCommand.execute(this, openClock, closeClock)
+                }
+                val speakText = say.ifBlank {
+                    if (openClock) "好的，已为你打开时钟模式"
+                    else "好的，已退出时钟模式"
+                }
+
+                db.addMessage(profileId, "assistant", speakText)
+                pushMessage("assistant", speakText)
 
                 setState(State.SPEAKING)
                 val finished = try {
-                    tts.speak(reply)
+                    tts.speak(speakText)
                 } catch (e: Exception) {
                     speakError(errTts, "语音合成失败，${e.message ?: "网络异常"}")
                     true
                 }
-                Memory.maybeAutoExtract(db, profileId, text, reply)
+                Memory.maybeAutoExtract(db, profileId, text, speakText)
                 Log.d(TAG, "tts speak finished=$finished")
                 if (!finished) break
             }
@@ -385,8 +400,9 @@ class AssistantService : Service() {
         private const val TAG = "AssistantService"
         private const val NOTI_ID = 1
 
-        /** 唤醒命中 → 语音应答的间隔：抢话会打断用户尾音，过短显得急促 */
-        private const val WAKE_REPLY_DELAY_MS = 500L
+        /** 聆听中实时麦克风 RMS（工作线程写、UI 律动条读；非聆听时为 0） */
+        @Volatile
+        var liveRms = 0
 
         /** 单档案（多轮对话场景） */
         const val MAIN_PROFILE_ID = 1L

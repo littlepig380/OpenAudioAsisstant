@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 时钟模式月历卡片：深色面板 + 细描边 + 大圆角（日历时钟风格） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/bg_surface" />
+    <stroke android:width="1dp" android:color="@color/stroke" />
+    <corners android:radius="18dp" />
+</shape>

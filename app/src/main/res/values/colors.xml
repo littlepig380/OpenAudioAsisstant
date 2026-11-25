@@ -28,4 +28,7 @@
     <color name="status_ok">#3ED598</color>
     <color name="status_warn">#FFC24B</color>
     <color name="status_err">#FF6B6B</color>
+
+    <!-- 时钟模式月历专用：柔和周末红（比状态红低饱和，适合大面积日历） -->
+    <color name="calendar_weekend">#F5847E</color>
 </resources>
