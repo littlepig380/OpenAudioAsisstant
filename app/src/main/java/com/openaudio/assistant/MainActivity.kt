@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.openaudio.assistant.core.Config
 import com.openaudio.assistant.core.Db
 import com.openaudio.assistant.core.Memory
+import com.openaudio.assistant.core.QuickAnswer
 import com.openaudio.assistant.providers.LocationProvider
 import com.openaudio.assistant.providers.createLlm
 import com.openaudio.assistant.providers.TtsFactory
@@ -281,7 +282,16 @@ class MainActivity : AppCompatActivity() {
         tvStatus.text = getString(R.string.status_thinking)
         Thread {
             try {
-                val reply = runBlocking {
+                // 快速回答：时间/日期/天气等高频时效问题本地或专用 API 直答（绕过 LLM，零 Token）
+                val quick = try {
+                    runBlocking { QuickAnswer.answer(text) }
+                } catch (e: Exception) {
+                    null
+                }
+                val reply = if (quick != null) {
+                    android.util.Log.d("MainActivity", "quick hit，跳过 LLM")
+                    quick
+                } else runBlocking {
                     createLlm().chatWithSearch(Memory.buildLlmMessages(db, PROFILE_ID, text))
                 }
                 // 时钟模式指令：剥离 [CLOCK:OPEN]/[CLOCK:CLOSE] 令牌后入库/显示/播报（与语音链路同一套 ClockCommand）

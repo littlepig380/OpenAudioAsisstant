@@ -193,6 +193,12 @@ class IconCropActivity : AppCompatActivity() {
             dir.absolutePath
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // 屏幕方向/主题即时刷新（从通用设置改方向返回本页时生效）
+        ThemeEngine.apply(this)
+    }
 }
 
 /**
@@ -410,4 +416,6 @@ class CropView(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
         Canvas(out).drawBitmap(b, src, Rect(0, 0, size, size), bmpPaint)
         return out
     }
+
+    
 }

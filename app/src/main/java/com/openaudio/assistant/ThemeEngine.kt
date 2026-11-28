@@ -74,11 +74,13 @@ object ThemeEngine {
 
     // ---------- 着色 ----------
 
-    /** Activity 入口：屏幕方向（仅本应用）+ 全界面强调色；onCreate/onResume 各调一次 */
+    /** Activity 入口：屏幕方向（仅本应用）+ 全界面强调色；onCreate/onResume 各调一次。
+     *  跟随系统 = FULL_SENSOR（交给传感器，与系统自动旋转开关联动）——
+     *  不能用 UNSPECIFIED：它回退到应用/task 层默认的竖屏策略，表现成"只有时钟页会转" */
     fun apply(activity: Activity) {
         activity.requestedOrientation =
             if (Config.screenPortrait()) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            else ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         tint(activity.window.decorView)
     }
 

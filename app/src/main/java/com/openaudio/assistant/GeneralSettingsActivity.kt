@@ -17,6 +17,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.openaudio.assistant.core.Config
 import java.io.File
 
@@ -82,6 +83,15 @@ class GeneralSettingsActivity : BaseSettingsActivity() {
         // ---- 定位 ----
         bindText(R.id.etManualCity, Config.K_LOCATION_MANUAL)
 
+        // ---- 快速回答（高频时效问题本地/专用 API 直答） ----
+        findViewById<MaterialSwitch>(R.id.swQuick).apply {
+            isChecked = Config.quickEnabled()
+            setOnCheckedChangeListener { _, c -> Config.putB(Config.K_QUICK_ENABLED, c) }
+        }
+        bindText(R.id.etQuickWeatherKey, Config.K_QUICK_WEATHER_KEY)
+        bindText(R.id.etQuickWeatherHost, Config.K_QUICK_WEATHER_HOST)
+        bindText(R.id.etQuickWeatherCity, Config.K_QUICK_WEATHER_CITY)
+
         findViewById<View>(R.id.btnSave).setOnClickListener {
             val manualCity = findViewById<EditText>(R.id.etManualCity).text.toString().trim()
             Config.putS(Config.K_LOCATION_MANUAL, manualCity)
@@ -94,6 +104,10 @@ class GeneralSettingsActivity : BaseSettingsActivity() {
                 Config.putS(Config.K_LOCATION_CITY, "")
                 Config.putS(Config.K_LOCATION_REGION, "")
             }
+            // 快速回答：和风 Key/专属 Host/城市覆盖（保存即时生效——每次提问实时读配置）
+            saveText(R.id.etQuickWeatherKey, Config.K_QUICK_WEATHER_KEY)
+            saveText(R.id.etQuickWeatherHost, Config.K_QUICK_WEATHER_HOST)
+            saveText(R.id.etQuickWeatherCity, Config.K_QUICK_WEATHER_CITY)
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
             finish()
         }

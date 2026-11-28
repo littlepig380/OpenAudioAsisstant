@@ -80,7 +80,6 @@ class CloudConfigActivity : BaseSettingsActivity() {
         bindText(R.id.etAsrOaBaseUrl, Config.K_ASR_OA_BASE, "https://api.openai.com/v1")
         bindText(R.id.etAsrOaKey, Config.K_ASR_OA_KEY)
         bindText(R.id.etAsrOaModel, Config.K_ASR_OA_MODEL, "whisper-1")
-
         // ---- LLM ----
         spLlm = findViewById(R.id.spLlm)
         spLlm.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, llmOptions)
@@ -187,5 +186,11 @@ class CloudConfigActivity : BaseSettingsActivity() {
 
         Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
         finish()   // 引擎按会话创建，下一轮对话自动生效，无需重启服务
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 屏幕方向/主题即时刷新（从通用设置改方向返回本页时生效）
+        ThemeEngine.apply(this)
     }
 }

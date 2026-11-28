@@ -193,13 +193,13 @@
 
                 <TextView style="@style/SectionTitle" android:text="屏幕方向" />
 
-                <TextView style="@style/FieldLabel" android:text="界面方向（仅本应用）" />
+                <TextView style="@style/FieldLabel" android:text="界面方向（仅本应用，全部页面生效）" />
                 <Spinner
                     android:id="@+id/spScreen"
                     style="@style/FieldSpinner" />
 
                 <TextView style="@style/HelpText"
-                    android:text="只控制本应用界面的旋转行为，不会修改系统的自动旋转设置。选择后立即生效。" />
+                    android:text="跟随系统自动旋转：聊天、设置、时钟等所有页面随设备姿态横竖屏切换（需系统「自动旋转」开关为开，系统关了它就不转）；锁定竖屏：全部页面固定竖屏。仅控制本应用，不修改系统设置，选择后立即生效。" />
             </LinearLayout>
 
             <!-- ============ 定位 ============ -->
@@ -217,6 +217,49 @@
 
                 <TextView style="@style/HelpText"
                     android:text="保存后立即生效：非空时回答天气、本地生活等问题以该城市为准；清空则恢复自动定位（下次服务启动预取时刷新）。" />
+            </LinearLayout>
+
+            <!-- ============ 快速回答 ============ -->
+            <LinearLayout style="@style/SettingsCard">
+
+                <TextView style="@style/SectionTitle" android:text="快速回答" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swQuick"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="高频时效问题直答（推荐开启）" />
+
+                <TextView style="@style/HelpText"
+                    android:text="时间/日期/星期/节假日本地直答（毫秒级零成本）；天气、空气质量、穿衣/运动/洗车等生活指数、日出日落、汇率由大模型自动调用本地专用 API 工具后整合回答，均不消耗联网搜索额度" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="和风天气 API Key（免费；天气/空气质量/生活指数/日出日落共用一个 Key，未配置则这些走联网搜索。汇率工具无需 Key）" />
+                <EditText
+                    android:id="@+id/etQuickWeatherKey"
+                    style="@style/FieldInput"
+                    android:hint="留空 = 天气走联网搜索"
+                    android:maxLines="1" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="和风专属 API Host（免费版必填；控制台「设置」→ 查看 Your API Host，形如 abc123xyz.qapi.qweather.com）" />
+                <EditText
+                    android:id="@+id/etQuickWeatherHost"
+                    style="@style/FieldInput"
+                    android:hint="留空 = devapi.qweather.com（仅付费版可用）"
+                    android:maxLines="1" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="天气查询城市（留空跟随定位/定位覆盖城市）" />
+                <EditText
+                    android:id="@+id/etQuickWeatherCity"
+                    style="@style/FieldInput"
+                    android:hint="留空 = 跟随定位"
+                    android:maxLines="1" />
+
+                <TextView style="@style/HelpText"
+                    android:text="保存后立即生效。和风天气个人版 Key 免费，qweather.com 控制台「创建项目→添加 KEY」获取" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

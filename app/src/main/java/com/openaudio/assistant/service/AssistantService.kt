@@ -23,7 +23,10 @@ import com.openaudio.assistant.core.Db
 import com.openaudio.assistant.core.EnergyWakeEngine
 import com.openaudio.assistant.core.KwsWakeEngine
 import com.openaudio.assistant.core.Memory
+import com.openaudio.assistant.core.QuickAnswer
 import com.openaudio.assistant.core.Recorder
+import com.openaudio.assistant.core.Voiceprint
+import com.openaudio.assistant.core.WakeConfirm
 import com.openaudio.assistant.core.WakeEngine
 import com.openaudio.assistant.core.WakeVoice
 import com.openaudio.assistant.core.hasMicPermission
@@ -56,6 +59,7 @@ class AssistantService : Service() {
 
     @Volatile private var sessionRequested = false
     @Volatile private var stopSession = false
+    @Volatile private var pauseWake = false   // 暂停待机监听（声纹录入：释放麦克风防唤醒冲突）
 
     // ---------------- 生命周期 ----------------
 
@@ -71,6 +75,13 @@ class AssistantService : Service() {
             ACTION_STOP_SESSION -> {
                 stopSession = true
                 AudioPlayer.stop()
+            }
+            ACTION_PAUSE_WAKE -> {
+                // 声纹录入等场景：暂停唤醒监听并释放麦克风（录入向导独占录音）
+                pauseWake = true
+            }
+            ACTION_RESUME_WAKE -> {
+                pauseWake = false
             }
             ACTION_RESTART -> {
                 stopWork()
@@ -92,6 +103,8 @@ class AssistantService : Service() {
             return
         }
         running = true
+        pauseWake = false
+        wakePaused = false   // 新一轮工作循环：待机监听默认在岗（旧标志防残留）
         // 记住用户已启用过服务：供 MainActivity 打开时自动恢复驻守（K_SERVICE_STARTED）
         Config.putB(Config.K_SERVICE_STARTED, true)
 
@@ -178,6 +191,15 @@ class AssistantService : Service() {
             Log.d(TAG, "唤醒监听已关闭，仅响应主动触发")
         }
 
+        // 声纹门禁与内容确认：环形缓冲存最近约 2.8s 音频（70 帧×1280B）供命中时校验。
+        // 2.8s 取代 1.9s：命中瞬间只拿尾部残句（可能仅剩「同学」二字甚至纯静音），CAM++ 嵌入不可靠
+        // 是难唤醒根因之一；2.8s ≥ 唤醒词+前后自然停顿，给声纹与 ASR 留足有效语音窗口
+        val ring = ByteArray(rec.frameBytes * 70)
+        var ringPos = 0
+        if (Config.voiceprintEnabled()) {
+            Thread { Voiceprint.prepare(this) }.apply { isDaemon = true }.start()
+        }
+
         while (running) {
             // 会话请求（通知/App 按钮触发）优先
             if (sessionRequested) {
@@ -194,15 +216,72 @@ class AssistantService : Service() {
                 continue
             }
 
+            // 声纹录入暂停中：释放麦克风给录入向导，不读帧不喂 KWS（说唤醒词也不会唤醒）
+            if (pauseWake) {
+                if (!wakePaused) {
+                    rec.stop()
+                    wakePaused = true
+                    Log.i(TAG, "待机监听已暂停（麦克风已让出）")
+                }
+                delay(200)
+                continue
+            }
+            if (wakePaused) {
+                rec.start(this)
+                wakePaused = false
+                Log.i(TAG, "待机监听已恢复")
+            }
+
             if (engine != null) {
                 if (!rec.readFrame(frame)) {
                     delay(1000)
                     rec.start(this)
                     continue
                 }
+                // 写入声纹环形缓冲（校验时按写入顺序重排）
+                System.arraycopy(frame, 0, ring, ringPos, frame.size)
+                ringPos += frame.size
+                if (ringPos >= ring.size) ringPos = 0
                 val hit = engine.processFrame(frame, samplesPerFrame)
                 if (hit != null) {
                     Log.d(TAG, "wake detected: $hit")
+                    // 环形缓冲展开为顺序 PCM（声纹与内容确认共用）
+                    var pcm = ByteArray(ring.size)
+                    System.arraycopy(ring, ringPos, pcm, 0, ring.size - ringPos)
+                    System.arraycopy(ring, 0, pcm, ring.size - ringPos, ringPos)
+                    // 声纹高置信（≥0.60）通过时跳过内容确认：电视/旁人已在声纹层拦下，
+                    // 再花数秒 ASR 验内容纯属冗余延迟（正常本人唤醒应秒级应答）
+                    var strongVoice = false
+                    // 第二层·声纹门禁：命中后继续录一小段尾音再校验（唤醒词尾音+呼气常在命中后），
+                    // 残句不可靠是难唤醒根因；补录后音频同时供内容确认（ASR 同样受益于完整窗口）
+                    if (Voiceprint.gateActive()) {
+                        val extra = ByteArray(rec.frameBytes * 17)
+                        var got = 0
+                        while (got < extra.size) {
+                            if (!rec.readFrame(frame)) break
+                            System.arraycopy(frame, 0, extra, got, frame.size)
+                            got += frame.size
+                        }
+                        pcm = pcm + extra
+                        val r = Voiceprint.verifyEx(pcm)
+                        strongVoice = r.ok && r.best >= 0.60f
+                        Log.d(TAG, "voiceprint gate ok=${r.ok} best=${r.best}(${r.name}) strong=$strongVoice (extra=${got / 32000.0}s total=${pcm.size / 32000.0}s)")
+                        if (!r.ok) continue
+                    } else if (Config.voiceprintEnabled()) {
+                        Log.w(TAG, "声纹门禁开启但未就绪（引擎加载中或未录入），本次放行")
+                    }
+                    // 第三层·误唤醒防护（内容确认）：ASR 转文字与唤醒词拼音匹配，
+                    // 不含唤醒词则静默忽略。只送尾部约 2.1s（唤醒词位于命中前后），
+                    // 减少上传与识别耗时；ASR 超 4s 超时放行（不因防护层卡死唤醒）
+                    if (Config.wakeConfirmEnabled() && Config.wakeMode == "kws" && !strongVoice) {
+                        val tailLen = rec.frameBytes * 52
+                        val tail = if (pcm.size > tailLen) {
+                            pcm.copyOfRange(pcm.size - tailLen, pcm.size)
+                        } else pcm
+                        val ok = WakeConfirm.confirm(this, tail)
+                        Log.d(TAG, "wake content confirm ok=$ok (audio=${tail.size / 32000.0}s)")
+                        if (!ok) continue
+                    }
                     try {
                         runSession(rec, byWake = true)
                     } catch (e: Exception) {
@@ -287,7 +366,17 @@ class AssistantService : Service() {
                 db.addMessage(profileId, "user", text)
                 pushMessage("user", text)
 
-                val reply = try {
+                // 快速回答：时间/日期/天气等高频时效问题本地或专用 API 直答（绕过 LLM，零 Token）
+                val quick = try {
+                    QuickAnswer.answer(text)
+                } catch (e: Exception) {
+                    Log.w(TAG, "quick answer 异常，走 LLM: ${e.message?.take(60)}")
+                    null
+                }
+                val reply = if (quick != null) {
+                    Log.d(TAG, "quick hit，跳过 LLM")
+                    quick
+                } else try {
                     llm.chatWithSearch(Memory.buildLlmMessages(db, profileId, text))
                 } catch (e: Exception) {
                     Log.e(TAG, "llm error: ${e.message}")
@@ -412,6 +501,13 @@ class AssistantService : Service() {
         const val ACTION_START_SESSION = "com.openaudio.assistant.START_SESSION"
         const val ACTION_STOP_SESSION = "com.openaudio.assistant.STOP_SESSION"
         const val ACTION_RESTART = "com.openaudio.assistant.RESTART"
+        const val ACTION_PAUSE_WAKE = "com.openaudio.assistant.PAUSE_WAKE"
+        const val ACTION_RESUME_WAKE = "com.openaudio.assistant.RESUME_WAKE"
+
+        /** 待机监听是否处于「麦克风已让出」的暂停态（录入向导轮询用） */
+        @Volatile
+        var wakePaused: Boolean = false
+            private set
 
         @Volatile private var state = State.OFF
         @Volatile private var stateDetail = ""
