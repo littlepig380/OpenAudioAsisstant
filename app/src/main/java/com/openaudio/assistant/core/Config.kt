@@ -39,6 +39,12 @@ object Config {
     const val K_LLM_PROVIDER = "llm.provider"           // openai / ark
     const val K_LLM_ARK_SEARCH = "llm.ark.web_search"   // 方舟模式：是否挂联网内容插件工具
 
+    // ---------- 快速回答（高频时效问题本地/专用 API 直答） ----------
+    const val K_QUICK_ENABLED = "quick.enabled"          // 快速回答总开关（默认开）
+    const val K_QUICK_WEATHER_KEY = "quick.weather.key"   // 和风天气 API Key（免费；空=未配置，天气回退 LLM+搜索）
+    const val K_QUICK_WEATHER_CITY = "quick.weather.city"  // 天气查询城市覆盖（空=跟随定位城市）
+    const val K_QUICK_WEATHER_HOST = "quick.weather.host"  // 和风专属 API Host（免费版新 Key 必填；控制台「设置」查看）
+
     const val K_TTS_PROVIDER = "tts.provider"
     const val K_TTS_DS_BASE = "tts.deepseek.base_url"
     const val K_TTS_DS_KEY = "tts.deepseek.api_key"
@@ -53,9 +59,15 @@ object Config {
     const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.4）
     const val K_WAKE_REPLY_DELAY = "wake.reply_delay_ms"     // 唤醒命中 → 语音应答间隔（ms，默认 500）
     const val K_WAKE_PHRASES = "wake.phrases"                // 启用的应答语音下标 CSV（默认全部）
+    const val K_WAKE_CUSTOM_PHRASES = "wake.custom_phrases"   // 自定义应答语 JSON [{"t":..,"on":..}]
     const val K_WAKE_MODE = "wake.mode"              // kws = 唤醒词模式 / energy = 声音触发
+    const val K_WAKE_CONFIRM = "wake.confirm"         // 唤醒命中后 ASR 内容二次确认（误唤醒防护，默认开）
     const val K_WAKE_KEYWORD = "wake.keyword"          // 中文唤醒词（汉字；留空则默认 Agent 名字重复两次）
     const val K_AGENT_NAME = "agent.name"              // Agent 名字（决定自称与默认唤醒词）
+
+    // ---------- 声纹门禁（唤醒与待机） ----------
+    const val K_VOICEPRINT_ENABLED = "voiceprint.enabled"      // true = 仅录入声纹者可唤醒
+    const val K_VOICEPRINT_THRESHOLD = "voiceprint.threshold"   // 余弦相似度阈值（默认 0.55，越大越严）
 
     const val K_SEARCH_PROVIDER = "search.provider"    // off / baidu / baidu_agent / bocha / volcano / tavily / google / brave
     const val K_SEARCH_BOCHA_KEY = "search.bocha.key"
@@ -131,12 +143,54 @@ object Config {
         return v.toLong().coerceIn(100, 3000)
     }
 
+    /** 误唤醒防护·内容确认：KWS 命中后再 ASR 转文字比对唤醒词（仅唤醒词模式；命中时实时读，免重启） */
+    fun wakeConfirmEnabled(): Boolean = b(K_WAKE_CONFIRM, true)
+
+    /** 快速回答总开关（时间/日期本地直答、天气专用 API）：命中时不走 LLM，响应毫秒级零 Token */
+    fun quickEnabled(): Boolean = b(K_QUICK_ENABLED, true)
+
+    /** 和风天气 Key（配置后天气问题走专用 API 免搜索；未配则回退 LLM） */
+    fun quickWeatherKey(): String = s(K_QUICK_WEATHER_KEY).trim()
+
+    /** 和风专属 API Host：免费版新 Key 必填（控制台设置页查看，形如 abcxyz.qapi.qweather.com）；
+     *  留空回退通用域名（仅付费标准版 Key 可用；免费 Key 用通用域名会 403 Invalid Host） */
+    fun quickWeatherHost(): String {
+        val h = s(K_QUICK_WEATHER_HOST).trim()
+            .removePrefix("https://").removePrefix("http://").trimEnd('/')
+        return h.ifBlank { "devapi.qweather.com" }
+    }
+
+    /** 天气查询城市：覆盖值 > 定位城市；均空则天气不命中 */
+    fun quickWeatherCity(): String =
+        s(K_QUICK_WEATHER_CITY).trim().ifBlank { s(K_LOCATION_CITY).trim() }
+
     /** 启用的唤醒应答语音下标（CSV，默认全部）；解析异常/为空 → 全部 */
     fun wakePhrases(): List<Int> =
         s(K_WAKE_PHRASES, "0,1,2,3,4,5").split(",")
             .mapNotNull { it.trim().toIntOrNull() }
             .distinct()
             .ifEmpty { listOf(0, 1, 2, 3, 4, 5) }
+
+    /** 自定义唤醒应答语列表（JSON 数组，每条含启用状态）；解析异常 → 空 */
+    fun wakeCustomPhrases(): List<Pair<String, Boolean>> = try {
+        val arr = org.json.JSONArray(s(K_WAKE_CUSTOM_PHRASES, "[]"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val t = o.optString("t").trim()
+            if (t.isEmpty()) null else t to o.optBoolean("on", true)
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** 写入自定义应答语列表（含启用状态；设置页增删/勾选后调用） */
+    fun putWakeCustomPhrases(list: List<Pair<String, Boolean>>) {
+        val arr = org.json.JSONArray()
+        list.forEach { (t, on) ->
+            arr.put(org.json.JSONObject().put("t", t).put("on", on))
+        }
+        putS(K_WAKE_CUSTOM_PHRASES, arr.toString())
+    }
 
     /** Agent 名字：默认「柚子」 */
     fun agentName(): String = s(K_AGENT_NAME, "柚子").ifBlank { "柚子" }
@@ -148,6 +202,13 @@ object Config {
         val n = agentName()
         return n + n
     }
+    /** 声纹门禁开关（未录入时开了也不参与门禁：gateActive 三条件之一） */
+    fun voiceprintEnabled(): Boolean = b(K_VOICEPRINT_ENABLED, false)
+
+    /** 声纹比对阈值：余弦相似度 ≥ 此值才算本人；CAM++ 短句场景默认 0.55 */
+    fun voiceprintThreshold(): Float =
+        s(K_VOICEPRINT_THRESHOLD, "0.55").toFloatOrNull()?.coerceIn(0.1f, 0.95f) ?: 0.55f
+
     val bootAutoStart: Boolean get() = b(K_BOOT_AUTO, true)
     val autoExtract: Boolean get() = b(K_MEM_EXTRACT, false)
 
