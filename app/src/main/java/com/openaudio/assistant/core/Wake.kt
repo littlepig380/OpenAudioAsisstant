@@ -55,6 +55,9 @@ object Pinyin {
         }
         return out
     }
+
+    /** 单个汉字 → 全部数字拼音读音（多音字全给；唤醒内容确认用）；表外字返回 null */
+    fun readsOf(context: Context, c: Char): List<String>? = load(context)[c]
 }
 
 /** 数字拼音 → sherpa-onnx keywords 格式 */
