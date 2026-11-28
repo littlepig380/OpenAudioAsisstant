@@ -17,7 +17,7 @@
             android:id="@+id/clockPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="top"
             android:orientation="horizontal"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
@@ -87,41 +87,23 @@
                     android:textColor="@color/primary"
                     android:textSize="14sp" />
 
-                <!-- 天气行（横屏紧凑版：城市 + 三天横向排布；代码填充，无数据隐藏） -->
                 <LinearLayout
                     android:id="@+id/lnWeatherCard"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="10dp"
                     android:background="@drawable/bg_card_clock"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
+                    android:orientation="vertical"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
                     android:paddingTop="8dp"
                     android:paddingBottom="8dp"
                     android:visibility="gone">
-
-                    <View
-                        android:id="@+id/vLocDot"
-                        android:layout_width="6dp"
-                        android:layout_height="6dp"
-                        android:background="@drawable/bg_loc_dot" />
-
-                    <TextView
-                        android:id="@+id/tvWeatherCity"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
-
                     <LinearLayout
                         android:id="@+id/lnWeatherDays"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:orientation="horizontal" />
+                        android:orientation="vertical" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -137,22 +119,42 @@
 
             <!-- 右：整月月历卡片 -->
             <LinearLayout
-                android:id="@+id/lnCalendarCard"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="0.42"
-                android:background="@drawable/bg_card_clock"
                 android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp">
+                android:gravity="center_horizontal">
 
                 <LinearLayout
-                    android:id="@+id/lnCalendar"
+                    android:id="@+id/lnCalendarCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical" />
+                    android:background="@drawable/bg_card_clock"
+                    android:orientation="vertical"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp">
+                    <com.openaudio.assistant.CalendarMonthView
+                        android:id="@+id/calendarMonthView"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <LinearLayout
+                            android:id="@+id/lnCalendar"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                    </com.openaudio.assistant.CalendarMonthView>
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/tvClockHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:textColor="@color/text_secondary"
+                    android:textStyle="bold"
+                    android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
@@ -181,13 +183,4 @@
             android:textSize="16sp" />
     </LinearLayout>
 
-    <!-- 底部待机提示 -->
-    <TextView
-        android:id="@+id/tvClockHint"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:textColor="@color/text_hint"
-        android:textSize="12sp" />
 </FrameLayout>

@@ -10,12 +10,15 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.openaudio.assistant.core.Config
 import com.openaudio.assistant.core.ClockWeather
+import com.openaudio.assistant.core.CalendarFestivals
+import com.openaudio.assistant.core.HolidayData
 import com.openaudio.assistant.core.Lunar
 import com.openaudio.assistant.service.AssistantService
 import java.text.SimpleDateFormat
@@ -26,8 +29,7 @@ import java.util.Locale
 /**
  * 时钟音箱待机模式：
  *  - 全屏沉浸：翻页时钟（Fliqlo 风，四块面板）+ 中间冒号圆点按秒闪动 + 年月日星期 + 农历干支
- *  - 天气卡：定位城市 + 未来 3 天预报（矢量气象小图标 + 温度）；
- *    和风免费 Key，30 分钟缓存刷新；未配 Key 时优雅隐藏
+ *  - 天气卡：城市、实况温度与湿度，以及可横向滑动的多日预报；30 分钟缓存刷新
  *  - 整月月历：周日开头 7 列网格；周末红字、今日强调色选中圈、每格公历下带农历（初一标月名）
  *  - 唤醒接管：IDLE 显示时钟；LISTENING/THINKING/SPEAKING 全屏切换为律动条
  *    （律动条实时跟随麦克风音量，颜色取主题强调色）
@@ -50,8 +52,8 @@ class ClockActivity : AppCompatActivity() {
     private lateinit var tvDate: TextView
     private lateinit var tvLunar: TextView
     private lateinit var lnCalendar: LinearLayout
+    private lateinit var calendarMonthView: CalendarMonthView
     private lateinit var lnWeatherCard: View
-    private lateinit var tvWeatherCity: TextView
     private lateinit var lnWeatherDays: LinearLayout
     private lateinit var tvWaveState: TextView
     private lateinit var tvHint: TextView
@@ -69,12 +71,21 @@ class ClockActivity : AppCompatActivity() {
     /** 月历重建条件：月份或日期变化（今日选中圈跨天要挪动） */
     private var calMonthKey = -1
     private var calDayKey = -1
+    // null 跟随当前月；手动翻页后固定显示所选年月，避免心跳把页面切回。
+    private var selectedMonth: Int? = null
 
     /** 500ms 心跳：秒针节拍 + 冒号呼吸；对齐半秒边界防累计漂移 */
     private val ticker = object : Runnable {
         override fun run() {
             renderTime()
             handler.postDelayed(this, 500 - System.currentTimeMillis() % 500)
+        }
+    }
+
+    private val weatherTicker = object : Runnable {
+        override fun run() {
+            refreshWeather()
+            handler.postDelayed(this, 60_000L)
         }
     }
 
@@ -106,8 +117,20 @@ class ClockActivity : AppCompatActivity() {
         tvDate = findViewById(R.id.tvClockDate)
         tvLunar = findViewById(R.id.tvClockLunar)
         lnCalendar = findViewById(R.id.lnCalendar)
+        calendarMonthView = findViewById(R.id.calendarMonthView)
+        selectedMonth = savedInstanceState?.let {
+            if (it.containsKey("calendar_month")) it.getInt("calendar_month") else null
+        }
+        calendarMonthView.onMonthChange = { delta ->
+            val now = Calendar.getInstance()
+            val current = now.get(Calendar.YEAR) * 12 + now.get(Calendar.MONTH)
+            val displayed = selectedMonth ?: current
+            val target = (displayed + delta).coerceIn(1900 * 12, 2100 * 12 + 11)
+            selectedMonth = if (target == current) null else target
+            renderCalendar(now, now.get(Calendar.YEAR) * 1000 + now.get(Calendar.DAY_OF_YEAR))
+            target != displayed
+        }
         lnWeatherCard = findViewById(R.id.lnWeatherCard)
-        tvWeatherCity = findViewById(R.id.tvWeatherCity)
         lnWeatherDays = findViewById(R.id.lnWeatherDays)
         tvWaveState = findViewById(R.id.tvClockWaveState)
         tvHint = findViewById(R.id.tvClockHint)
@@ -139,12 +162,18 @@ class ClockActivity : AppCompatActivity() {
         applyOrientation()
         handler.post(ticker)
         immersive()
-        refreshWeather()
+        handler.post(weatherTicker)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        handler.removeCallbacks(weatherTicker)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        selectedMonth?.let { outState.putInt("calendar_month", it) }
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
@@ -208,7 +237,8 @@ class ClockActivity : AppCompatActivity() {
 
     /** 整月月历：周日开头 7 列网格；周末红、今日强调色选中圈、每格公历下带农历（初一标月名） */
     private fun renderCalendar(cal: Calendar, dayKey: Int) {
-        val monthKey = cal.get(Calendar.YEAR) * 100 + cal.get(Calendar.MONTH)
+        val displayed = selectedMonth ?: (cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH))
+        val monthKey = displayed
         if (monthKey == calMonthKey && dayKey == calDayKey) return   // 同月同日不重建
         calMonthKey = monthKey
         calDayKey = dayKey
@@ -224,9 +254,11 @@ class ClockActivity : AppCompatActivity() {
         val cellH = if (resources.configuration.orientation ==
             android.content.res.Configuration.ORIENTATION_LANDSCAPE) 48 else 56
 
-        val year = cal.get(Calendar.YEAR)
-        val month = cal.get(Calendar.MONTH) + 1
-        val today = cal.get(Calendar.DAY_OF_MONTH)
+        val year = displayed / 12
+        val month = displayed % 12 + 1
+        val today = if (year == cal.get(Calendar.YEAR) && month == cal.get(Calendar.MONTH) + 1)
+            cal.get(Calendar.DAY_OF_MONTH) else -1
+        calendarMonthView.setMonth(year, month)
 
         // ---- 表头：日 一 二 三 四 五 六（周日/周六红） ----
         lnCalendar.addView(LinearLayout(this).apply {
@@ -257,7 +289,11 @@ class ClockActivity : AppCompatActivity() {
         })
 
         // ---- 月网格（头尾补上下月淡灰日期，网格完整） ----
-        val first = (cal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+        val first = (cal.clone() as Calendar).apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+        }
         val lead = first.get(Calendar.DAY_OF_WEEK) - 1            // 1=周日 → 前置空格数
         val days = first.getActualMaximum(Calendar.DAY_OF_MONTH)
         val weeks = (lead + days + 6) / 7
@@ -295,11 +331,13 @@ class ClockActivity : AppCompatActivity() {
     /** 单日格：公历日号 + 下方农历（初一标月名）；周末红字、今日强调色圆选中 */
     private fun dayCell(
         day: Int, col: Int, isToday: Boolean, y: Int, m: Int,
-        accent: Int, red: Int, primary: Int, secondary: Int, dp: Float, cellH: Int
+        accent: Int, red: Int, primary: Int, secondary: Int, dp: Float, cellH: Int,
+        outside: Boolean = false
     ): View {
         val isWeekend = col == 0 || col == 6
         val lunar = Lunar.solarToLunar(y, m, day)
-        val lunarText = when {
+        val festival = CalendarFestivals.name(y, m, day, lunar)
+        val lunarText = festival ?: when {
             lunar == null -> ""
             lunar.day == 1 -> Lunar.monthName(lunar.month, lunar.isLeapMonth)   // 初一标月名（历法惯例）
             else -> Lunar.dayName(lunar.day)
@@ -310,15 +348,19 @@ class ClockActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, (cellH * dp).toInt()).apply {
                 weight = 1f
             }
-            addView(TextView(this@ClockActivity).apply {
+            val dayBox = FrameLayout(this@ClockActivity).apply {
+                layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (32 * dp).toInt())
+            }
+            dayBox.addView(TextView(this@ClockActivity).apply {
                 // 固定 32dp 方框承载日号：今日选中圈为标准圆、列宽节奏一致
-                layoutParams = LinearLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt())
+                layoutParams = FrameLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt(), Gravity.CENTER)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 text = day.toString()
                 textSize = 18f
                 setTextColor(when {
                     isToday -> 0xFFFFFFFF.toInt()
+                    outside -> secondary
                     isWeekend -> red
                     else -> primary
                 })
@@ -330,16 +372,35 @@ class ClockActivity : AppCompatActivity() {
                     }
                 }
             })
+            if (HolidayData.isMultiDayRest(y, m, day)) {
+                dayBox.addView(TextView(this@ClockActivity).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP or Gravity.END
+                    )
+                    text = "休"
+                    textSize = 9f
+                    includeFontPadding = false
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(accent)
+                    contentDescription = "假期休息"
+                })
+            }
+            addView(dayBox)
             addView(TextView(this@ClockActivity).apply {
                 // 与日号同宽的 32dp 盒 + 居中：农历与公历数字严格同轴对齐
                 // （修复：竖向 LinearLayout 默认子宽 match_parent + 文字左对齐导致整体左偏）
-                layoutParams = LinearLayout.LayoutParams((32 * dp).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 text = lunarText
                 textSize = 11f
+                setSingleLine(true)
+                setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 setTextColor(when {
                     isToday -> accent
+                    outside -> secondary
+                    festival != null -> accent
                     isWeekend -> red
                     else -> secondary
                 })
@@ -349,36 +410,7 @@ class ClockActivity : AppCompatActivity() {
 
     /** 上下月补位格：整体最淡灰（含农历副行），不参与周末红/今日圈 */
     private fun outCell(day: Int, y: Int, m: Int, hint: Int, dp: Float, cellH: Int): View {
-        val lunar = Lunar.solarToLunar(y, m, day)
-        val lunarText = when {
-            lunar == null -> ""
-            lunar.day == 1 -> Lunar.monthName(lunar.month, lunar.isLeapMonth)
-            else -> Lunar.dayName(lunar.day)
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, (cellH * dp).toInt()).apply {
-                weight = 1f
-            }
-            addView(TextView(this@ClockActivity).apply {
-                layoutParams = LinearLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt())
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                text = day.toString()
-                textSize = 18f
-                setTextColor(hint)
-            })
-            addView(TextView(this@ClockActivity).apply {
-                // 同样固定 32dp 居中盒，与补位日号同轴
-                layoutParams = LinearLayout.LayoutParams((32 * dp).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                text = lunarText
-                textSize = 11f
-                setTextColor(hint)
-            })
-        }
+        return dayCell(day, 0, false, y, m, ThemeEngine.accent(), hint, hint, hint, dp, cellH, outside = true)
     }
 
     /** 服务状态 → 时钟/律动层切换 */
@@ -397,10 +429,11 @@ class ClockActivity : AppCompatActivity() {
             AssistantService.State.SPEAKING -> getString(R.string.status_speaking)
             else -> ""
         }
+        tvHint.visibility = if (inSession) View.GONE else View.VISIBLE
         tvHint.text = when (state) {
             AssistantService.State.OFF -> "语音助手未运行，唤醒不生效"
             AssistantService.State.ERROR -> "服务异常，请回聊天页查看"
-            else -> "待机监听中，喊「${Config.wakeKeyword()}」唤醒我"
+            else -> "喊「${Config.wakeKeyword()}」唤醒我"
         }
     }
 
@@ -421,26 +454,28 @@ class ClockActivity : AppCompatActivity() {
 
     /** 天气数据是否已渲染（刷新后重画；后台线程拉新） */
     @Volatile private var weatherRendering = false
+    @Volatile private var airRendering = false
+    private var lastAirAttempt = 0L
+    private var lastAirLocation = ""
+    private var renderedWeather: ClockWeather.Info? = null
 
-    /** 刷新天气：Key 未配 → 显示配置引导（不再静默隐藏）；配了 → 缓存渲染 + 过期后台拉新 */
+    /** 刷新天气：默认 Open-Meteo 免 Key，城市未知才引导；配了 → 缓存渲染 + 过期后台拉新 */
     private fun refreshWeather() {
-        if (weatherRendering) return
-        if (Config.quickWeatherKey().isBlank()) {
-            renderWeatherSetupHint()
-            return
-        }
         if (Config.quickWeatherCity().isBlank()) {
             renderWeatherSetupHint("定位中，稍后可见天气")
             return
         }
         // 先渲染已有数据（缓存命中时同步完成）
-        ClockWeather.get(this)?.let { runOnUiThread { renderWeather(it) } }
-        if (!ClockWeather.needRefresh(this)) return
+        val cached = ClockWeather.get(this)
+        if (cached != null) renderWeather(cached)
+        else if (!weatherRendering) renderWeatherSetupHint("正在更新天气")
+        refreshAir()
+        if (weatherRendering || !ClockWeather.needRefresh(this)) return
         weatherRendering = true
         Thread {
             try {
                 val info = ClockWeather.refresh(this)
-                if (info != null) runOnUiThread { renderWeather(info) }
+                if (info != null) runOnUiThread { ClockWeather.get(this)?.let { renderWeather(it) } }
                 else runOnUiThread {
                     // 拉新失败但有旧缓存则保持现状；完全无数据转引导态
                     val cached = ClockWeather.get(this)
@@ -452,75 +487,50 @@ class ClockActivity : AppCompatActivity() {
         }.apply { isDaemon = true }.start()
     }
 
-    /** 未配置引导态：一行提示 + 点击跳通用设置（填和风 Key 的入口）；不再静默隐藏 */
+    private fun refreshAir() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val key = "${Config.quickWeatherCity()}|${Config.useQWeather()}"
+        if (airRendering || (key == lastAirLocation && lastAirAttempt != 0L && now - lastAirAttempt < 5 * 60_000L) ||
+            !ClockWeather.needAirRefresh(this)) return
+        airRendering = true
+        lastAirAttempt = now
+        lastAirLocation = key
+        Thread {
+            try {
+                if (ClockWeather.refreshAir(this)) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) ClockWeather.get(this)?.let { renderWeather(it) }
+                }
+            } finally { airRendering = false }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 引导态：一行提示 + 点击跳通用设置（默认源免 Key，只有城市未知/全挂才会到这） */
     private fun renderWeatherSetupHint(msg: String? = null) {
         runOnUiThread {
             lnWeatherCard.visibility = View.VISIBLE
-            tvWeatherCity.text = msg ?: "天气未配置"
+            renderedWeather = null
             lnWeatherDays.removeAllViews()
             val dp = resources.displayMetrics.density
             val hint = ContextCompat.getColor(this, R.color.text_hint)
             lnWeatherDays.addView(TextView(this).apply {
-                text = "通用设置 → 快速回答 → 填和风 Key 与专属 API Host"
+                text = msg ?: "天气未配置"
                 textSize = 11f
                 setTextColor(hint)
                 setPadding((2 * dp).toInt(), (4 * dp).toInt(), (2 * dp).toInt(), (4 * dp).toInt())
             })
-            // 整卡可点 → 直达通用设置（填 Key 的页面）
+            // 整卡可点 → 直达通用设置
             lnWeatherCard.setOnClickListener {
                 startActivity(android.content.Intent(this@ClockActivity, GeneralSettingsActivity::class.java))
             }
         }
     }
 
-    /** 渲染天气卡：城市 + 三天（图标 + 日期 + 温度） */
     private fun renderWeather(info: ClockWeather.Info) {
+        if (renderedWeather == info) return
+        renderedWeather = info
         lnWeatherCard.visibility = View.VISIBLE
-        lnWeatherCard.setOnClickListener(null)   // 有数据后取消引导态的跳转
-        tvWeatherCity.text = info.city
-        lnWeatherDays.removeAllViews()
-        val dp = resources.displayMetrics.density
-        val accent = ThemeEngine.accent()
-        val secondary = ContextCompat.getColor(this, R.color.text_secondary)
-        val hint = ContextCompat.getColor(this, R.color.text_hint)
-        val compact = resources.configuration.orientation ==
-                android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        info.days.forEach { d ->
-            val col = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    if (compact) LinearLayout.LayoutParams.WRAP_CONTENT
-                    else 0, LinearLayout.LayoutParams.WRAP_CONTENT,
-                    if (compact) 1f else 1f
-                ).apply {
-                    if (compact) marginEnd = (14 * dp).toInt()
-                }
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            // 日期标签
-            col.addView(TextView(this).apply {
-                text = d.dateLabel
-                textSize = if (compact) 10f else 11f
-                setTextColor(if (d.dateLabel == "今天") accent else secondary)
-                gravity = Gravity.CENTER
-            })
-            // 气象图标
-            val iconDp = if (compact) 26 else 34
-            col.addView(WeatherIconView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    (iconDp * dp).toInt(), (iconDp * dp).toInt()
-                ).apply { topMargin = (3 * dp).toInt(); bottomMargin = (2 * dp).toInt() }
-                setWeather(d.iconCode, d.textDay)
-            })
-            // 温度
-            col.addView(TextView(this).apply {
-                text = "${d.tempMin}° ${d.tempMax}°"
-                textSize = if (compact) 11f else 12f
-                setTextColor(ContextCompat.getColor(this@ClockActivity, R.color.text_primary))
-                gravity = Gravity.CENTER
-            })
-            lnWeatherDays.addView(col)
-        }
+        lnWeatherCard.setOnClickListener(null)
+        WeatherCardRenderer.render(this, lnWeatherDays, info)
     }
 
     // ---------------- 工具 ----------------

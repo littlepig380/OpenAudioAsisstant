@@ -25,7 +25,7 @@ class WeatherIconView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     /** 图标形态 */
-    enum class Kind { SUN, SUN_CLOUD, CLOUD, SHOWER, RAIN_L, RAIN_M, RAIN_H, THUNDER, SLEET, SNOW_L, SNOW_H, FOG }
+    enum class Kind { SUN, MOON, SUN_CLOUD, MOON_CLOUD, CLOUD, SHOWER, RAIN_L, RAIN_M, RAIN_H, THUNDER, SLEET, SNOW_L, SNOW_H, FOG }
 
     private var kind = Kind.SUN
 
@@ -40,7 +40,23 @@ class WeatherIconView @JvmOverloads constructor(
 
     /** 按和风天气代码（icon字段）映射形态 */
     fun setWeather(code: String, text: String) {
-        kind = mapOf(
+        val qweather = code.toIntOrNull()
+        kind = when (qweather) {
+            100 -> Kind.SUN
+            150 -> Kind.MOON
+            in 101..103 -> Kind.SUN_CLOUD
+            in 151..153 -> Kind.MOON_CLOUD
+            104 -> Kind.CLOUD
+            in 300..399 -> when (qweather) {
+                in 302..304, 392 -> Kind.THUNDER
+                300, 301, 350, 351 -> Kind.SHOWER
+                in 310..318, 399 -> Kind.RAIN_H
+                else -> Kind.RAIN_M
+            }
+            in 400..499 -> if (qweather in 404..407) Kind.SLEET else Kind.SNOW_L
+            in 500..599 -> Kind.FOG
+            else -> null
+        } ?: if (text.contains("雾") || text.contains("霾")) Kind.FOG else mapOf(
             "0" to Kind.SUN, "1" to Kind.SUN, "2" to Kind.SUN, "3" to Kind.SUN,
             "4" to Kind.SUN_CLOUD, "5" to Kind.SUN_CLOUD, "6" to Kind.CLOUD,
             "7" to Kind.CLOUD, "8" to Kind.CLOUD, "9" to Kind.CLOUD,
@@ -74,23 +90,37 @@ class WeatherIconView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val s = kotlin.math.min(w, h)   // 归一化尺寸
+        val w = width / 2f
+        val h = height / 2f
+        val s = kotlin.math.min(width, height).toFloat() * 0.90f
         when (kind) {
             Kind.SUN -> drawSun(canvas, w, h, s)
-            Kind.SUN_CLOUD -> { drawSun(canvas, w - s * 0.30f, h, s * 0.72f); drawCloud(canvas, w, h, s, 0.78f) }
+            Kind.MOON -> drawMoon(canvas, w, h, s)
+            Kind.SUN_CLOUD -> { drawSun(canvas, w - s * 0.17f, h - s * 0.13f, s * 0.60f); drawCloud(canvas, w + s * 0.10f, h + s * 0.09f, s, 0.72f) }
+            Kind.MOON_CLOUD -> { drawMoon(canvas, w - s * 0.16f, h - s * 0.13f, s * 0.68f); drawCloud(canvas, w + s * 0.10f, h + s * 0.09f, s, 0.72f) }
             Kind.CLOUD -> drawCloud(canvas, w, h, s, 1f)
-            Kind.SHOWER -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawDrops(canvas, w, h, s, 2) }
-            Kind.RAIN_L -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawDrops(canvas, w, h, s, 2) }
-            Kind.RAIN_M -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawDrops(canvas, w, h, s, 3) }
-            Kind.RAIN_H -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawDrops(canvas, w, h, s, 4) }
-            Kind.THUNDER -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawBolt(canvas, w, h, s) }
-            Kind.SLEET -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawDrops(canvas, w, h, s, 2); drawFlakes(canvas, w, h, s, 2) }
-            Kind.SNOW_L -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawFlakes(canvas, w, h, s, 2) }
-            Kind.SNOW_H -> { drawCloud(canvas, w, h - s * 0.30f, s, 0.82f); drawFlakes(canvas, w, h, s, 4) }
+            Kind.SHOWER -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawDrops(canvas, w, h, s, 2) }
+            Kind.RAIN_L -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawDrops(canvas, w, h, s, 2) }
+            Kind.RAIN_M -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawDrops(canvas, w, h, s, 3) }
+            Kind.RAIN_H -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawDrops(canvas, w, h, s, 4) }
+            Kind.THUNDER -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawBolt(canvas, w, h, s) }
+            Kind.SLEET -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawDrops(canvas, w, h, s, 2); drawFlakes(canvas, w, h, s, 2) }
+            Kind.SNOW_L -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawFlakes(canvas, w, h, s, 2) }
+            Kind.SNOW_H -> { drawCloud(canvas, w, h - s * 0.16f, s, 0.82f); drawFlakes(canvas, w, h, s, 4) }
             Kind.FOG -> drawFog(canvas, w, h, s)
         }
+    }
+
+    private fun drawMoon(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val path = Path().apply {
+            moveTo(cx + s * 0.18f, cy - s * 0.32f)
+            cubicTo(cx - s * 0.35f, cy - s * 0.28f, cx - s * 0.37f, cy + s * 0.34f, cx + s * 0.12f, cy + s * 0.34f)
+            cubicTo(cx + s * 0.30f, cy + s * 0.32f, cx + s * 0.37f, cy + s * 0.20f, cx + s * 0.39f, cy + s * 0.10f)
+            cubicTo(cx + s * 0.04f, cy + s * 0.18f, cx - s * 0.01f, cy - s * 0.10f, cx + s * 0.18f, cy - s * 0.32f)
+            close()
+        }
+        paint.color = 0xFFFFD775.toInt()
+        c.drawPath(path, paint)
     }
 
     /** 太阳：暖金圆 + 径向光晕 */
@@ -172,7 +202,7 @@ class WeatherIconView @JvmOverloads constructor(
         p.lineTo(cx + s * 0.14f, cy + s * 0.22f)
         p.lineTo(cx + s * 0.04f, cy + s * 0.36f)
         p.lineTo(cx + s * 0.18f, cy + s * 0.36f)
-        p.lineTo(cx - s * 0.04f, cy + s * 0.62f)
+        p.lineTo(cx - s * 0.04f, cy + s * 0.49f)
         p.lineTo(cx + s * 0.02f, cy + s * 0.44f)
         p.lineTo(cx - s * 0.10f, cy + s * 0.44f)
         p.lineTo(cx + s * 0.02f, cy + s * 0.30f)
