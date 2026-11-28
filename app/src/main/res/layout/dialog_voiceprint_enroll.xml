@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 声纹录入进度对话框：三步圆点进度 + 大字状态引导（第几句开始/聆听/收到/完成） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center_horizontal"
+    android:paddingStart="28dp"
+    android:paddingEnd="28dp"
+    android:paddingTop="26dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+        android:id="@+id/tvEnrollTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="声纹录入"
+        android:textColor="@color/text_primary"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvEnrollName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/primary"
+        android:textSize="15sp" />
+
+    <!-- 三步进度圆点：代码动态画圆形背景（当前句=主题色、已完成=亮、未到=灰） -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvDot1"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="22dp"
+            android:layout_height="2dp"
+            android:background="@color/divider" />
+
+        <TextView
+            android:id="@+id/tvDot2"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="22dp"
+            android:layout_height="2dp"
+            android:background="@color/divider" />
+
+        <TextView
+            android:id="@+id/tvDot3"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvEnrollStep"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+
+    <!-- 大字状态：请说「…」/ 正在聆听… / 已收到 ✓ / 录入完成 ✓ -->
+    <TextView
+        android:id="@+id/tvEnrollStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="22dp"
+        android:gravity="center"
+        android:textColor="@color/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvEnrollHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:text="听到「叮」一声后开始说，说完自然停顿即可" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnEnrollCancel"
+        style="@style/BtnGhost"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="22dp"
+        android:text="取消录入" />
+</LinearLayout>
