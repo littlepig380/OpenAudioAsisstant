@@ -44,6 +44,7 @@ object Config {
     const val K_QUICK_WEATHER_KEY = "quick.weather.key"   // 和风天气 API Key（免费；空=未配置，天气回退 LLM+搜索）
     const val K_QUICK_WEATHER_CITY = "quick.weather.city"  // 天气查询城市覆盖（空=跟随定位城市）
     const val K_QUICK_WEATHER_HOST = "quick.weather.host"  // 和风专属 API Host（免费版新 Key 必填；控制台「设置」查看）
+    const val K_WEATHER_PROVIDER = "weather.provider"          // 天气数据源：openmeteo（默认，免 Key）/ qweather（和风）
 
     const val K_TTS_PROVIDER = "tts.provider"
     const val K_TTS_DS_BASE = "tts.deepseek.base_url"
@@ -163,6 +164,14 @@ object Config {
     /** 天气查询城市：覆盖值 > 定位城市；均空则天气不命中 */
     fun quickWeatherCity(): String =
         s(K_QUICK_WEATHER_CITY).trim().ifBlank { s(K_LOCATION_CITY).trim() }
+
+    /**
+     * 天气数据源是否为和风：
+     *  - 显式选 qweather → 和风（需已配 Key，否则视为选了无效源回退 Open-Meteo）
+     *  - 默认/其他任何值 → Open-Meteo（免 Key）
+     */
+    fun useQWeather(): Boolean =
+        s(K_WEATHER_PROVIDER) == "qweather" && quickWeatherKey().isNotBlank()
 
     /** 启用的唤醒应答语音下标（CSV，默认全部）；解析异常/为空 → 全部 */
     fun wakePhrases(): List<Int> =

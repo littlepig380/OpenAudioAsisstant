@@ -41,6 +41,9 @@ class GeneralSettingsActivity : BaseSettingsActivity() {
     /** Spinner 当前选中位（位置变化检测：初始绑定回调与用户选择靠对比前后位置区分，无竞态） */
     private var screenSpinnerPos = -1
 
+    /** 天气源 Spinner 当前选中位（同上，防初始绑定误写配置） */
+    private var weatherSpinnerPos = -1
+
     private val presetIds = listOf(R.id.ivPreset0, R.id.ivPreset1, R.id.ivPreset2, R.id.ivPreset3)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,6 +90,26 @@ class GeneralSettingsActivity : BaseSettingsActivity() {
         findViewById<MaterialSwitch>(R.id.swQuick).apply {
             isChecked = Config.quickEnabled()
             setOnCheckedChangeListener { _, c -> Config.putB(Config.K_QUICK_ENABLED, c) }
+        }
+        // 天气数据源：Open-Meteo（默认，免 Key）/ 和风（需 Key+Host）
+        val weatherOptions = listOf("Open-Meteo（默认 · 免注册免 Key）", "和风天气（国内精度 · 需配 Key）")
+        val spWeather = findViewById<Spinner>(R.id.spWeatherProvider)
+        spWeather.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, weatherOptions)
+        weatherSpinnerPos = if (Config.s(Config.K_WEATHER_PROVIDER) == "qweather") 1 else 0
+        spWeather.setSelection(weatherSpinnerPos)
+        spWeather.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (pos == weatherSpinnerPos) return
+                weatherSpinnerPos = pos
+                Config.putS(Config.K_WEATHER_PROVIDER, if (pos == 1) "qweather" else "openmeteo")
+                Toast.makeText(
+                    this@GeneralSettingsActivity,
+                    "天气源：${if (pos == 1) "和风（保存后需配 Key 与 Host）" else "Open-Meteo（免 Key 即刻可用）"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         bindText(R.id.etQuickWeatherKey, Config.K_QUICK_WEATHER_KEY)
         bindText(R.id.etQuickWeatherHost, Config.K_QUICK_WEATHER_HOST)

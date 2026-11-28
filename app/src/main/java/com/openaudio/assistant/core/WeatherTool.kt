@@ -4,12 +4,12 @@ import android.util.Log
 import org.json.JSONObject
 
 /**
- * 天气工具（和风天气，LLM function calling）：
+ * 天气工具（双源：默认 Open-Meteo 免 Key；通用设置可选和风）：
  *  - 大模型在意图判断需要天气时输出 get_weather 工具调用（参数：城市/日期），
- *    App 本地执行和风天气 API（免费 Key），把结果回填给模型整合成口语化回答
+ *    App 本地执行配置的天气源，把结果回填给模型整合成口语化回答
  *  - 工具描述明确「天气类问题用本工具、不要联网搜索」→ 天气问题不再消耗搜索额度
- *  - 未配置和风 Key 时不注册工具（模型照常走联网搜索，行为不变）
- *  - 实现统一 LlmTool 接口，经 ToolRegistry 注册分发（新增工具见 QWeatherTools/ExchangeRateTool）
+ *  - 未配 Key 且默认 Open-Meteo 失败时回退联网搜索（Llm 层 FAIL 协议）
+ *  - 实现统一 LlmTool 接口，经 ToolRegistry 注册分发
  */
 object WeatherTool : LlmTool {
 
@@ -21,7 +21,8 @@ object WeatherTool : LlmTool {
         "查询天气（当前实况与未来3天预报，含气温、体感、雨雪）。" +
                 "天气、气温、冷热、下雨下雪、穿衣建议等问题必须优先调用本工具，不要使用联网搜索。"
 
-    override fun available(): Boolean = QWeather.ready()
+    // 默认 Open-Meteo 免 Key，永远可用（quickEnabled 总开关关掉才不注册）
+    override fun available(): Boolean = Config.quickEnabled() || QWeather.ready()
 
     override fun chatCompletionsDef(): JSONObject = JSONObject().apply {
         put("type", "function")
@@ -64,7 +65,7 @@ object WeatherTool : LlmTool {
     }
 
     override suspend fun execute(argsJson: String): String {
-        if (!QWeather.ready()) return "FAIL:未配置天气 API Key"
+        if (!Config.quickEnabled() && !QWeather.ready()) return "FAIL:快速回答已关闭且未配和风 Key"
         val args = try { JSONObject(argsJson.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
         val city = QWeather.resolveCity(args)
             ?: return "未知用户所在城市且未指定 city 参数，请先向用户确认城市"
@@ -79,8 +80,22 @@ object WeatherTool : LlmTool {
         }
     }
 
-    /** 底层：和风天气 API（day=0 今天实况+简报 / 1 明天 / 2 后天预报） */
+    /** 底层：双源路由（和风优先级由 Config.useQWeather 决定，选了 Open-Meteo 或和风未配 Key 走 Open-Meteo） */
     private suspend fun byName(city: String, day: Int): String {
+        if (Config.useQWeather()) {
+            return try {
+                qweatherByName(city, day)
+            } catch (e: Exception) {
+                // 和风失败（额度/Host/网络）：自动降级 Open-Meteo，用户无感
+                Log.w(TAG, "和风失败，降级 Open-Meteo: ${e.message?.take(60)}")
+                OpenMeteo.weatherText(city, day)
+            }
+        }
+        return OpenMeteo.weatherText(city, day)
+    }
+
+    /** 和风路径（day=0 今天实况+简报 / 1 明天 / 2 后天预报） */
+    private suspend fun qweatherByName(city: String, day: Int): String {
         val locId = QWeather.geoLookup(city)
 
         if (day == 0) {
@@ -101,7 +116,7 @@ object WeatherTool : LlmTool {
         }
     }
 
-    /** 3 天预报简报（dayIndex 0=今天 1=明天 2=后天）；返回如「多云，15到22度，记得带伞」 */
+    /** 和风 3 天预报简报（dayIndex 0=今天 1=明天 2=后天）；返回如「多云，15到22度，记得带伞」 */
     private suspend fun forecast(locId: String, dayIndex: Int): String {
         val resp = QWeather.get("v7/weather/3d?location=$locId")
         val dailyArr = resp.optJSONArray("daily") ?: return ""

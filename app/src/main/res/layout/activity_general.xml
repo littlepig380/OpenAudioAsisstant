@@ -232,14 +232,20 @@
                     android:text="高频时效问题直答（推荐开启）" />
 
                 <TextView style="@style/HelpText"
-                    android:text="时间/日期/星期/节假日本地直答（毫秒级零成本）；天气、空气质量、穿衣/运动/洗车等生活指数、日出日落、汇率由大模型自动调用本地专用 API 工具后整合回答，均不消耗联网搜索额度" />
+                    android:text="时间/日期/星期/节假日本地直答（毫秒级零成本）；天气、空气质量、日出日落、汇率由大模型自动调用本地专用 API 工具后整合回答，均不消耗联网搜索额度" />
 
                 <TextView style="@style/FieldLabel"
-                    android:text="和风天气 API Key（免费；天气/空气质量/生活指数/日出日落共用一个 Key，未配置则这些走联网搜索。汇率工具无需 Key）" />
+                    android:text="天气数据源（默认 Open-Meteo：免注册免 Key；选和风有国内精度/预警/分钟级降水，需配 Key 与 Host）" />
+                <Spinner
+                    android:id="@+id/spWeatherProvider"
+                    style="@style/FieldSpinner" />
+
+                <TextView style="@style/FieldLabel"
+                    android:text="和风天气 API Key（仅选「和风」时必填；默认源无需填写）" />
                 <EditText
                     android:id="@+id/etQuickWeatherKey"
                     style="@style/FieldInput"
-                    android:hint="留空 = 天气走联网搜索"
+                    android:hint="留空 = 默认走 Open-Meteo 免 Key 源"
                     android:maxLines="1" />
 
                 <TextView style="@style/FieldLabel"
@@ -259,7 +265,7 @@
                     android:maxLines="1" />
 
                 <TextView style="@style/HelpText"
-                    android:text="保存后立即生效。和风天气个人版 Key 免费，qweather.com 控制台「创建项目→添加 KEY」获取" />
+                    android:text="保存后立即生效。默认 Open-Meteo 零配置；选和风需 qweather.com 控制台「创建项目→添加 KEY」获取免费 Key" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

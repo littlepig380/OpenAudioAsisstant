@@ -110,7 +110,8 @@ object AirQualityTool : LlmTool {
         "查询空气质量（AQI 等级、PM2.5、PM10）。空气质量、雾霾、空气好不好、" +
                 "适合开窗通风/戴口罩等问题优先调用本工具，不要使用联网搜索。"
 
-    override fun available(): Boolean = QWeather.ready()
+    // 双源：默认 Open-Meteo（免 Key）；选和风且配了 Key 走和风
+    override fun available(): Boolean = Config.quickEnabled() || QWeather.ready()
 
     override fun chatCompletionsDef(): JSONObject = JSONObject().apply {
         put("type", "function")
@@ -148,6 +149,14 @@ object AirQualityTool : LlmTool {
         val args = try { JSONObject(argsJson.ifBlank { "{}" }) } catch (e: Exception) { JSONObject() }
         val city = QWeather.resolveCity(args)
             ?: return "未知用户所在城市且未指定 city 参数，请先向用户确认城市"
+        // 默认 Open-Meteo（CAMS，免 Key）；选和风且配了 Key 走和风（国标 AQI）
+        if (!Config.useQWeather()) {
+            return try {
+                OpenMeteo.airText(city)
+            } catch (e: Exception) {
+                "FAIL:空气质量查询失败（${e.message?.take(60)}）"
+            }
+        }
         return try {
             val locId = QWeather.geoLookup(city)
             val n = QWeather.get("v7/air/now?location=$locId").getJSONObject("now")
@@ -250,7 +259,7 @@ object LifeIndexTool : LlmTool {
     }
 }
 
-/** 日出日落工具（和风 astronomy/solar，与天气共用 Key） */
+    /** 日出日落工具（双源：Open-Meteo daily sunrise/sunset；和风 astronomy/solar） */
 object SunTimeTool : LlmTool {
 
     override val name = "get_sun_time"
@@ -258,7 +267,8 @@ object SunTimeTool : LlmTool {
     private const val DESC =
         "查询日出日落时间。「几点日出/日落/天黑」「白天有多长」等问题优先调用本工具。"
 
-    override fun available(): Boolean = QWeather.ready()
+    // 双源：默认 Open-Meteo（免 Key）；选和风且配了 Key 走和风
+    override fun available(): Boolean = Config.quickEnabled() || QWeather.ready()
 
     override fun chatCompletionsDef(): JSONObject = JSONObject().apply {
         put("type", "function")
@@ -305,21 +315,34 @@ object SunTimeTool : LlmTool {
         val city = QWeather.resolveCity(args)
             ?: return "未知用户所在城市且未指定 city 参数，请先向用户确认城市"
         val day = args.optInt("day", 0).coerceIn(0, 2)
+        // 双源：默认 Open-Meteo；和风路径在前，选了且配 Key 才走
+        if (Config.useQWeather()) {
+            return try {
+                qweatherSun(city, day)
+            } catch (e: Exception) {
+                "FAIL:日出日落查询失败（${e.message?.take(60)}）"
+            }
+        }
         return try {
-            val locId = QWeather.geoLookup(city)
-            val cal = Calendar.getInstance()
-            cal.add(Calendar.DAY_OF_MONTH, day)
-            val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(cal.timeInMillis))
-            val json = QWeather.get("v7/astronomy/solar?location=$locId&date=$date")
-            val sunrise = json.optString("sunrise")
-            val sunset = json.optString("sunset")
-            if (sunrise.isBlank() || sunset.isBlank()) throw Exception("日出日落数据为空")
-            val label = when (day) { 1 -> "明天"; 2 -> "后天"; else -> "今天" }
-            Log.d("SunTimeTool", "ok: $city $label $sunrise/$sunset")
-            "${city}${label}日出 ${sunrise}，日落 ${sunset}（天黑大约在日落半小时后）"
+            OpenMeteo.sunText(city, day)
         } catch (e: Exception) {
             "FAIL:日出日落查询失败（${e.message?.take(60)}）"
         }
+    }
+
+    /** 和风日出日落路径 */
+    private suspend fun qweatherSun(city: String, day: Int): String {
+        val locId = QWeather.geoLookup(city)
+        val cal = Calendar.getInstance()
+        cal.add(Calendar.DAY_OF_MONTH, day)
+        val date = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(cal.timeInMillis))
+        val json = QWeather.get("v7/astronomy/solar?location=$locId&date=$date")
+        val sunrise = json.optString("sunrise")
+        val sunset = json.optString("sunset")
+        if (sunrise.isBlank() || sunset.isBlank()) throw Exception("日出日落数据为空")
+        val label = when (day) { 1 -> "明天"; 2 -> "后天"; else -> "今天" }
+        Log.d("SunTimeTool", "ok: $city $label $sunrise/$sunset")
+        return "${city}${label}日出 ${sunrise}，日落 ${sunset}（天黑大约在日落半小时后）"
     }
 }
 

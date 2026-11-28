@@ -9,3 +9,4 @@ build/
 .cxx
 .kotlin/
 Thumbs.db
+.temp/
