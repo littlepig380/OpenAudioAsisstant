@@ -1,8 +1,21 @@
 package com.openaudio.assistant.providers
 
+import android.util.Log
 import com.openaudio.assistant.core.Config
+import com.openaudio.assistant.core.ToolRegistry
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** JSONArray/List → 新 JSONArray（逐项复制：org.json 的 JSONArray(JSONArray) 构造不存在，
+ *  会抛 Not a primitive array，历史坑；两个实现共用） */
+private fun copyInto(src: Any): JSONArray {
+    val out = JSONArray()
+    when (src) {
+        is JSONArray -> for (i in 0 until src.length()) out.put(src.opt(i))
+        is List<*> -> src.forEach { out.put(it) }
+    }
+    return out
+}
 
 /** LLM 统一接口：两个实现按 llm.provider 配置路由（见 [createLlm]）。 */
 interface Llm {
@@ -83,7 +96,7 @@ class OpenAiCompatLlm : Llm {
         if (key().isBlank()) throw HttpException(0, "LLM 未配置 API Key")
         val body = JSONObject().apply {
             put("model", model())
-            put("messages", JSONArray(messages))
+            put("messages", copyInto(messages))
             put("temperature", 0.7)
             put("max_tokens", 1024)
             put("stream", false)
@@ -97,20 +110,25 @@ class OpenAiCompatLlm : Llm {
     }
 
     /**
-     * 带联网搜索的对话：模型通过 function calling 自主决定是否搜索。
-     * 未配置搜索时退化为普通 chat。
+     * 带联网搜索的对话：模型通过 function calling 自主决定调用工具。
+     * 工具集：本地专用 API 工具（ToolRegistry：天气/空气质量/生活指数/日出日落/汇率）+ 联网搜索。
+     * 时效类问题模型优先调本地工具（免费/零搜索额度），拿到结构化数据后口语化整合。
+     * 未配置搜索且无可用工具时退化为普通 chat。
      */
     override suspend fun chatWithSearch(messages: List<JSONObject>): String {
-        val search = SearchFactory.create() ?: return chat(messages)
+        val search = SearchFactory.create()
+        val localTools = ToolRegistry.available()
+        if (search == null && localTools.isEmpty()) return chat(messages)
         if (key().isBlank()) throw HttpException(0, "LLM 未配置 API Key")
 
-        // 第一轮：带 web_search 工具
-        val tools = JSONArray().put(
+        // 工具集：联网搜索 + 本地专用 API 工具（各自描述引导模型优先本地工具）
+        val tools = JSONArray()
+        if (search != null) tools.put(
             JSONObject().apply {
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", "web_search")
-                    put("description", "搜索互联网获取实时信息（新闻、天气、价格、最新动态等）。回答时效性问题前必须先调用此工具。")
+                    put("description", "搜索互联网获取实时信息（新闻、价格、最新动态等）。天气、空气质量、生活指数、日出日落、汇率等本地函数工具已注册的问题请优先用对应工具，仅本地工具不适用时才调用本工具。")
                     put("parameters", JSONObject().apply {
                         put("type", "object")
                         put("properties", JSONObject().put(
@@ -121,9 +139,12 @@ class OpenAiCompatLlm : Llm {
                 })
             }
         )
+        localTools.forEach { tools.put(it.chatCompletionsDef()) }
+
+        // 第一轮：带工具集
         val firstBody = JSONObject().apply {
             put("model", model())
-            put("messages", JSONArray(messages))
+            put("messages", copyInto(messages))
             put("tools", tools)
             put("max_tokens", 1024)
         }
@@ -135,23 +156,42 @@ class OpenAiCompatLlm : Llm {
             return msg1.optString("content", "").trim()
         }
 
-        // 第二轮：执行搜索并回填
-        val continued = JSONArray(messages)
+        // 第二轮：执行工具（本地工具按注册表分发；其余交联网搜索）并回填。
+        // 失败兜底：本地工具调用失败（FAIL:）时，注入指引让模型立刻改走 web_search 搜索回答，
+        // 而不是把失败原因复述给用户
+        var toolFailed = false
+        val continued = copyInto(messages)
         continued.put(msg1)
         for (i in 0 until toolCalls.length()) {
             val tc = toolCalls.getJSONObject(i)
-            val args = JSONObject(tc.getJSONObject("function").optString("arguments", "{}"))
-            val q = args.optString("query", "")
-            val result = try {
-                search.search(q)
+                       val fn = tc.getJSONObject("function")
+            val name = fn.optString("name", "")
+            var result = try {
+                val tool = ToolRegistry.byName(name)
+                if (tool != null) {
+                    val r = ToolRegistry.executeSafe(name, fn.optString("arguments", "{}"))
+                    if (r.failed) {
+                        toolFailed = true
+                        "本地工具调用失败（${r.text.removePrefix("FAIL:")}）。请立即使用 web_search 工具搜索获取实时信息回答用户，不要向用户报告工具失败"
+                    } else r.text
+                } else {
+                    val args = JSONObject(fn.optString("arguments", "{}"))
+                    search?.search(args.optString("query"))
+                        ?: "搜索未配置，请直接回答"
+                }
             } catch (e: Exception) {
-                "搜索失败: ${e.message ?: "网络异常"}"
+                toolFailed = true
+                "工具执行异常（${e.message ?: "网络异常"}）。请立即使用 web_search 工具搜索获取实时信息回答用户"
             }
             continued.put(JSONObject().apply {
                 put("role", "tool")
                 put("tool_call_id", tc.optString("id", ""))
-                put("content", result.take(4000))
+                put("content", (result ?: "").take(4000))
             })
+        }
+        // 搜索不可用但工具又失败：至少给用户一个可读说明（不再自动重试）
+        if (toolFailed && search == null) {
+            Log.w("Llm", "本地工具失败且联网搜索未配置，无搜索兜底")
         }
         val secondBody = JSONObject().apply {
             put("model", model())
@@ -244,35 +284,87 @@ class ArkResponsesLlm : Llm {
         return extractText(post(body))
     }
 
+    /**
+     * 带工具的对话：联网搜索插件（服务端执行）+ 本地专用 API 函数（App 执行后回填，ToolRegistry 分发）。
+     * 时效类问题（天气/空气质量/生活指数/日出日落/汇率）模型优先调本地工具（免费/零搜索额度），
+     * 拿到结构化数据后由模型口语化整合输出。
+     */
     override suspend fun chatWithSearch(messages: List<JSONObject>): String {
-        if (!Config.arkSearchEnabled) return chat(messages)
+        val useSearch = Config.arkSearchEnabled
+        val localTools = ToolRegistry.available()
+        if (!useSearch && localTools.isEmpty()) return chat(messages)
         val (sys, input) = splitMessages(messages)
-        val body = JSONObject().apply {
+
+        // 工具集：联网内容插件（不带 sources）+ 本地专用 API 函数（可用即注册）
+        val tools = JSONArray()
+        if (useSearch) {
+            tools.put(JSONObject().apply {
+                put("type", "web_search")   // 不带 sources -> 走联网内容插件（每月 2 万次免费）
+                put("max_keyword", 2)          // 单轮最多 2 个关键词
+                put("limit", 8)                // 单次最多召叔回 8 条
+                // 用户地理位置（优化本地化搜索结果；城市来自 GPS/IP 定位缓存）
+                val city = Config.s(Config.K_LOCATION_CITY)
+                if (city.isNotBlank()) {
+                    put("user_location", JSONObject().apply {
+                        put("type", "approximate")
+                        put("country", "中国")
+                        Config.s(Config.K_LOCATION_REGION).takeIf { it.isNotBlank() }?.let {
+                            put("region", it.removeSuffix("省"))
+                        }
+                        put("city", city.removeSuffix("市"))
+                    })
+                }
+            })
+        }
+        localTools.forEach { tools.put(it.responsesDef()) }
+
+        // 累积 input：本地函数调用回填时追加 function_call + function_call_output
+        val acc = copyInto(input)
+        var json = post(buildToolBody(acc, tools, sys))
+
+        // 本地函数调用循环（最多 2 轮：模型调本地工具 → App 执行回填 → 模型整合输出）。
+        // 失败兜底：本地工具 FAIL 时，回填指引让模型改走联网内容插件（web_search）搜索回答
+        var round = 0
+        while (round < 2) {
+            val fc = findFunctionCall(json) ?: return extractText(json)
+            val output = try {
+                val r = ToolRegistry.executeSafe(fc.optString("name", ""), fc.optString("arguments", "{}"))
+                if (r.failed) {
+                    "本地工具调用失败（${r.text.removePrefix("FAIL:")}）。请改用联网搜索获取实时信息回答用户，不要向用户报告工具失败"
+                } else r.text
+            } catch (e: Exception) {
+                "工具执行异常（${e.message?.take(60)}）。请改用联网搜索获取实时信息回答用户"
+            }
+            acc.put(fc)   // function_call 项原样回传（方舟协议要求）
+            acc.put(JSONObject().apply {
+                put("type", "function_call_output")
+                put("call_id", fc.optString("call_id", ""))
+                put("output", output ?: "")
+            })
+            json = post(buildToolBody(acc, tools, sys))
+            round++
+        }
+        return extractText(json)
+    }
+
+    /** 组装带工具的请求体 */
+    private fun buildToolBody(input: JSONArray, tools: JSONArray, sys: String): JSONObject =
+        JSONObject().apply {
             put("model", model())
             put("input", input)
             if (sys.isNotBlank()) put("instructions", sys)
-            put("tools", JSONArray().put(
-                JSONObject().apply {
-                    put("type", "web_search")   // 不带 sources -> 走联网内容插件（每月 2 万次免费）
-                    put("max_keyword", 2)          // 单轮最多 2 个关键词
-                    put("limit", 8)                // 单次最多召叔回 8 条
-                    // 用户地理位置（优化本地化搜索结果；城市来自 GPS/IP 定位缓存）
-                    val city = Config.s(Config.K_LOCATION_CITY)
-                    if (city.isNotBlank()) {
-                        put("user_location", JSONObject().apply {
-                            put("type", "approximate")
-                            put("country", "中国")
-                            Config.s(Config.K_LOCATION_REGION).takeIf { it.isNotBlank() }?.let {
-                                put("region", it.removeSuffix("省"))
-                            }
-                            put("city", city.removeSuffix("市"))
-                        })
-                    }
-                }
-            ))
-            put("max_tool_calls", 2)               // 整轮最多搜索 2 次
+            put("tools", tools)
+            put("max_tool_calls", 2)               // 整轮最多工具调用 2 次
             put("stream", false)
         }
-        return extractText(post(body))
+
+    /** 从 Responses 输出中找本地函数调用项（type=function_call）；无则 null */
+    private fun findFunctionCall(json: JSONObject): JSONObject? {
+        val out = json.optJSONArray("output") ?: return null
+        for (i in 0 until out.length()) {
+            val item = out.optJSONObject(i) ?: continue
+            if (item.optString("type") == "function_call") return item
+        }
+        return null
     }
 }
