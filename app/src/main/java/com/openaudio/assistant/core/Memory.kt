@@ -34,6 +34,10 @@ object Memory {
         val sb = StringBuilder()
         sb.append("你是「$name」的私人语音助手，名叫${Config.agentName()}。")
         sb.append("请用口语化、自然的中文回答，简洁为主（一般两三句话以内），适合语音播报。")
+        // 当前时间注入：LLM 无时钟感知，不注入会幻觉编造；涉及今天/明天的开放性问题也有时间锚点
+        sb.append("\n\n当前时间：")
+            .append(SimpleDateFormat("yyyy年M月d日 EEEE HH:mm", Locale.CHINA).format(Date()))
+            .append("（回答时间、日期类问题以此为准，不要凭空猜测）。")
         // 时钟音箱模式指令：LLM 输出令牌，App 剥离令牌后执行并播报（ClockCommand）
         sb.append("\n\n【时钟模式指令】本应用内置「时钟音箱模式」(全屏翻页时钟+整月月历)。")
         sb.append("当用户要求进入、打开或切换到时钟(如「打开时钟」「进入时钟模式」「变成时钟」「切到时钟界面」)时，在回答文字的最后追加 [CLOCK:OPEN]；")

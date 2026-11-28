@@ -78,12 +78,70 @@
                 android:textColor="@color/primary"
                 android:textSize="16sp" />
 
+            <!-- 天气卡：城市 + 三天预报（图标+温度；代码动态填充，无数据时整卡隐藏） -->
+            <LinearLayout
+                android:id="@+id/lnWeatherCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_card_clock"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="12dp"
+                android:visibility="gone">
+
+                <!-- 城市行：定位小圆点 + 城市名 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/vLocDot"
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/bg_loc_dot" />
+
+                    <TextView
+                        android:id="@+id/tvWeatherCity"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="7dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/tvWeatherHint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="3天预报"
+                        android:textColor="@color/text_hint"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <!-- 三天预报行（今天/明天/后天 三等分列，代码填充） -->
+                <LinearLayout
+                    android:id="@+id/lnWeatherDays"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal" />
+            </LinearLayout>
+
             <!-- 整月月历（卡片容器：周末红 / 今日选中圈 / 每格公历下带农历） -->
             <LinearLayout
                 android:id="@+id/lnCalendarCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="16dp"
                 android:background="@drawable/bg_card_clock"
                 android:orientation="vertical"
                 android:paddingStart="14dp"

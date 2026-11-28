@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.openaudio.assistant.core.Config
+import com.openaudio.assistant.core.ClockWeather
 import com.openaudio.assistant.core.Lunar
 import com.openaudio.assistant.service.AssistantService
 import java.text.SimpleDateFormat
@@ -25,6 +26,8 @@ import java.util.Locale
 /**
  * 时钟音箱待机模式：
  *  - 全屏沉浸：翻页时钟（Fliqlo 风，四块面板）+ 中间冒号圆点按秒闪动 + 年月日星期 + 农历干支
+ *  - 天气卡：定位城市 + 未来 3 天预报（矢量气象小图标 + 温度）；
+ *    和风免费 Key，30 分钟缓存刷新；未配 Key 时优雅隐藏
  *  - 整月月历：周日开头 7 列网格；周末红字、今日强调色选中圈、每格公历下带农历（初一标月名）
  *  - 唤醒接管：IDLE 显示时钟；LISTENING/THINKING/SPEAKING 全屏切换为律动条
  *    （律动条实时跟随麦克风音量，颜色取主题强调色）
@@ -47,6 +50,9 @@ class ClockActivity : AppCompatActivity() {
     private lateinit var tvDate: TextView
     private lateinit var tvLunar: TextView
     private lateinit var lnCalendar: LinearLayout
+    private lateinit var lnWeatherCard: View
+    private lateinit var tvWeatherCity: TextView
+    private lateinit var lnWeatherDays: LinearLayout
     private lateinit var tvWaveState: TextView
     private lateinit var tvHint: TextView
 
@@ -100,6 +106,9 @@ class ClockActivity : AppCompatActivity() {
         tvDate = findViewById(R.id.tvClockDate)
         tvLunar = findViewById(R.id.tvClockLunar)
         lnCalendar = findViewById(R.id.lnCalendar)
+        lnWeatherCard = findViewById(R.id.lnWeatherCard)
+        tvWeatherCity = findViewById(R.id.tvWeatherCity)
+        lnWeatherDays = findViewById(R.id.lnWeatherDays)
         tvWaveState = findViewById(R.id.tvClockWaveState)
         tvHint = findViewById(R.id.tvClockHint)
 
@@ -130,6 +139,7 @@ class ClockActivity : AppCompatActivity() {
         applyOrientation()
         handler.post(ticker)
         immersive()
+        refreshWeather()
     }
 
     override fun onPause() {
@@ -404,6 +414,112 @@ class ClockActivity : AppCompatActivity() {
         /** 语音指令退出时钟页；页面未打开时静默忽略 */
         fun requestExit() {
             exitHook?.invoke()
+        }
+    }
+
+    // ---------------- 天气卡 ----------------
+
+    /** 天气数据是否已渲染（刷新后重画；后台线程拉新） */
+    @Volatile private var weatherRendering = false
+
+    /** 刷新天气：Key 未配 → 显示配置引导（不再静默隐藏）；配了 → 缓存渲染 + 过期后台拉新 */
+    private fun refreshWeather() {
+        if (weatherRendering) return
+        if (Config.quickWeatherKey().isBlank()) {
+            renderWeatherSetupHint()
+            return
+        }
+        if (Config.quickWeatherCity().isBlank()) {
+            renderWeatherSetupHint("定位中，稍后可见天气")
+            return
+        }
+        // 先渲染已有数据（缓存命中时同步完成）
+        ClockWeather.get(this)?.let { runOnUiThread { renderWeather(it) } }
+        if (!ClockWeather.needRefresh(this)) return
+        weatherRendering = true
+        Thread {
+            try {
+                val info = ClockWeather.refresh(this)
+                if (info != null) runOnUiThread { renderWeather(info) }
+                else runOnUiThread {
+                    // 拉新失败但有旧缓存则保持现状；完全无数据转引导态
+                    val cached = ClockWeather.get(this)
+                    if (cached == null) renderWeatherSetupHint("天气暂时取不到，稍后自动重试")
+                }
+            } finally {
+                weatherRendering = false
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 未配置引导态：一行提示 + 点击跳通用设置（填和风 Key 的入口）；不再静默隐藏 */
+    private fun renderWeatherSetupHint(msg: String? = null) {
+        runOnUiThread {
+            lnWeatherCard.visibility = View.VISIBLE
+            tvWeatherCity.text = msg ?: "天气未配置"
+            lnWeatherDays.removeAllViews()
+            val dp = resources.displayMetrics.density
+            val hint = ContextCompat.getColor(this, R.color.text_hint)
+            lnWeatherDays.addView(TextView(this).apply {
+                text = "通用设置 → 快速回答 → 填和风 Key 与专属 API Host"
+                textSize = 11f
+                setTextColor(hint)
+                setPadding((2 * dp).toInt(), (4 * dp).toInt(), (2 * dp).toInt(), (4 * dp).toInt())
+            })
+            // 整卡可点 → 直达通用设置（填 Key 的页面）
+            lnWeatherCard.setOnClickListener {
+                startActivity(android.content.Intent(this@ClockActivity, GeneralSettingsActivity::class.java))
+            }
+        }
+    }
+
+    /** 渲染天气卡：城市 + 三天（图标 + 日期 + 温度） */
+    private fun renderWeather(info: ClockWeather.Info) {
+        lnWeatherCard.visibility = View.VISIBLE
+        lnWeatherCard.setOnClickListener(null)   // 有数据后取消引导态的跳转
+        tvWeatherCity.text = info.city
+        lnWeatherDays.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val accent = ThemeEngine.accent()
+        val secondary = ContextCompat.getColor(this, R.color.text_secondary)
+        val hint = ContextCompat.getColor(this, R.color.text_hint)
+        val compact = resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        info.days.forEach { d ->
+            val col = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    if (compact) LinearLayout.LayoutParams.WRAP_CONTENT
+                    else 0, LinearLayout.LayoutParams.WRAP_CONTENT,
+                    if (compact) 1f else 1f
+                ).apply {
+                    if (compact) marginEnd = (14 * dp).toInt()
+                }
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            // 日期标签
+            col.addView(TextView(this).apply {
+                text = d.dateLabel
+                textSize = if (compact) 10f else 11f
+                setTextColor(if (d.dateLabel == "今天") accent else secondary)
+                gravity = Gravity.CENTER
+            })
+            // 气象图标
+            val iconDp = if (compact) 26 else 34
+            col.addView(WeatherIconView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    (iconDp * dp).toInt(), (iconDp * dp).toInt()
+                ).apply { topMargin = (3 * dp).toInt(); bottomMargin = (2 * dp).toInt() }
+                setWeather(d.iconCode, d.textDay)
+            })
+            // 温度
+            col.addView(TextView(this).apply {
+                text = "${d.tempMin}° ${d.tempMax}°"
+                textSize = if (compact) 11f else 12f
+                setTextColor(ContextCompat.getColor(this@ClockActivity, R.color.text_primary))
+                gravity = Gravity.CENTER
+            })
+            lnWeatherDays.addView(col)
         }
     }
 
