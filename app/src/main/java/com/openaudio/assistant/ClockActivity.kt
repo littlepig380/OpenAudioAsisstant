@@ -250,10 +250,6 @@ class ClockActivity : AppCompatActivity() {
         val secondary = ContextCompat.getColor(this, R.color.text_secondary)
         val hint = ContextCompat.getColor(this, R.color.text_hint)
         val dp = resources.displayMetrics.density
-        // 行高加大填满版面：横屏近满屏填高（补掉旧按钮区的空白），竖屏宽松大气
-        val cellH = if (resources.configuration.orientation ==
-            android.content.res.Configuration.ORIENTATION_LANDSCAPE) 48 else 56
-
         val year = displayed / 12
         val month = displayed % 12 + 1
         val today = if (year == cal.get(Calendar.YEAR) && month == cal.get(Calendar.MONTH) + 1)
@@ -297,6 +293,12 @@ class ClockActivity : AppCompatActivity() {
         val lead = first.get(Calendar.DAY_OF_WEEK) - 1            // 1=周日 → 前置空格数
         val days = first.getActualMaximum(Calendar.DAY_OF_MONTH)
         val weeks = (lead + days + 6) / 7
+        // 六行月份略收紧行间距，为日历底边和唤醒提示留出空间。
+        val cellH = when {
+            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE -> 48
+            weeks == 6 -> 52
+            else -> 56
+        }
         val prevCal = (first.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
         val prevDays = prevCal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val prevY = prevCal.get(Calendar.YEAR); val prevM = prevCal.get(Calendar.MONTH) + 1
