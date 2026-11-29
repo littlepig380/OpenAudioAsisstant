@@ -43,6 +43,8 @@ powershell -ExecutionPolicy Bypass -File .\build_install.ps1 -Clean
 
 构建产物为 `app/build/outputs/apk/debug/app-debug.apk`。脚本使用 `adb install -r` 覆盖安装；连接多台设备时选择 `adb devices` 输出中的第一台。也可使用已安装的兼容 Gradle 执行 `gradle assembleDebug`，再自行通过 Android Studio 或 adb 安装。
 
+`local.properties` 是本机配置，`sdk.dir` 必须指向当前电脑实际安装的 Android SDK，例如 `sdk.dir=C:/Users/<用户名>/AppData/Local/Android/Sdk`。可在 Android Studio 的 SDK Manager 查看路径。连接手机后用 `adb devices -l` 确认设备状态为 `device`；如显示 `unauthorized`，请在手机上确认 USB 调试授权。
+
 debug 和 release 构建当前共用仓库中的 `openaudio-signing.jks`，签名配置和口令位于 `app/build.gradle.kts`，用于跨机器覆盖安装。该密钥库已随仓库分发，不能作为可信的生产发布密钥；正式发布应使用独立、妥善保管的签名密钥，并考虑更换签名后无法直接覆盖旧包。
 
 ## 首次使用
@@ -85,6 +87,13 @@ debug 和 release 构建当前共用仓库中的 `openaudio-signing.jks`，签�
 - 汇率、贵金属、地震和加密货币查询使用外部数据服务；网络或服务失败时，工具可触发搜索兜底，实际结果取决于已启用的搜索能力。
 - 时间、日期和部分节假日问题可本地回答。`HolidayData.kt` 收录国务院公布的 2025–2027 年放假和调休安排，需要每年按公告更新；其他年份不推算假期。日历的节日名称包括常见公历和农历节日，节日名称与放假日期分别计算。
 
+### 时钟页面
+
+- 时钟页支持横竖屏，翻页时钟下方同排显示公历、星期和农历。竖屏内容从固定顶部位置开始，横屏时钟与天气卡同宽；显示区域不足时可上下滚动。
+- 日历左右滑动切换月份，周末、当天、节日和已收录的多日休假有相应标记；月份行数和设备字体大小会影响日历高度。
+- 天气预报通常一屏显示五天，较窄屏幕会减少同屏列数；左右滑动可查看后续预报。实况信息较长时也可左右滑动。界面统一显示 `AQI`，Open-Meteo 数据仍采用美国 AQI 标准。
+- 沉浸模式会根据设备报告的挖孔或刘海安全区域调整留白。屏幕尺寸、系统字体和厂商实现不同，实际布局可能有所差异。
+
 ## 数据与隐私
 
 - 应用配置（包括 API 凭据和定位缓存）保存在应用私有的 `SharedPreferences`；对话与长期记忆保存在本地 SQLite 数据库 `openaudio.db`。当前实现并未对这些凭据提供额外的应用层加密。
@@ -123,6 +132,8 @@ OpenAudioAsistant/
 | 现象 | 检查方向 |
 | --- | --- |
 | 无法构建 | 检查 Gradle 和 JDK 路径、SDK 37 与 Build Tools 36.0.0 是否安装，以及依赖仓库网络是否可用。 |
+| 提示 SDK location not found | 检查 `local.properties` 的 `sdk.dir` 是否为当前电脑的 Android SDK 路径。 |
+| 安装报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 手机已有同包名但签名不同的应用。使用旧版签名重新构建；或先备份所需数据，再卸载旧版并安装。卸载会删除应用本地数据。 |
 | 唤醒无反应 | 检查麦克风权限、待机监听、通知和系统后台限制；确认唤醒词可转换为拼音，以及是否启用了声纹或内容确认。 |
 | 任意声音都能唤醒 | 检查是否选择了声音触发，或日志显示 KWS 初始化失败后回退了能量触发；检查 `assets/kws` 模型及词表是否完整。 |
 | 能唤醒但无法对话 | 检查 ASR/LLM 的 Key、模型、端点、网络和服务权限；检查 TTS 设置或系统 TTS 引擎。 |
