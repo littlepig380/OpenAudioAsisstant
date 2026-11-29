@@ -27,12 +27,12 @@
             android:orientation="vertical"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:paddingTop="44dp">
+            android:paddingTop="10dp">
 
             <!-- 时间行：翻页时钟四块数字面板（Fliqlo 风）+ 中间冒号圆点（按秒闪动） -->
             <LinearLayout
                 android:id="@+id/rowTime"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
                 android:gravity="center_vertical"
@@ -40,50 +40,77 @@
 
                 <com.openaudio.assistant.FlipDigitView
                     android:id="@+id/flipH0"
-                    android:layout_width="78dp"
-                    android:layout_height="100dp" />
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="143dp" />
 
                 <com.openaudio.assistant.FlipDigitView
                     android:id="@+id/flipH1"
-                    android:layout_width="78dp"
-                    android:layout_height="100dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="143dp"
                     android:layout_marginStart="3dp" />
 
                 <!-- 冒号圆点：两个圆点按秒闪动，替代秒数小字 -->
                 <com.openaudio.assistant.ColonBlinkView
                     android:id="@+id/colonBlink"
                     android:layout_width="12dp"
-                    android:layout_height="100dp"
+                    android:layout_height="143dp"
                     android:layout_marginStart="3dp"
                     android:layout_marginEnd="3dp" />
 
                 <com.openaudio.assistant.FlipDigitView
                     android:id="@+id/flipM0"
-                    android:layout_width="78dp"
-                    android:layout_height="100dp" />
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="143dp" />
 
                 <com.openaudio.assistant.FlipDigitView
                     android:id="@+id/flipM1"
-                    android:layout_width="78dp"
-                    android:layout_height="100dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="143dp"
                     android:layout_marginStart="3dp" />
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
             <TextView
                 android:id="@+id/tvClockDate"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:textColor="@color/text_secondary"
-                android:textSize="19sp" />
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMaxTextSize="17sp"
+                android:autoSizeStepGranularity="1sp"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp" />
 
             <TextView
                 android:id="@+id/tvClockLunar"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="9sp"
+                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeStepGranularity="1sp"
                 android:textColor="@color/primary"
-                android:textSize="16sp" />
+                android:textSize="14sp" />
+            </LinearLayout>
 
             <!-- 天气卡：城市 + 三天预报（图标+温度；代码动态填充，无数据时整卡隐藏） -->
             <LinearLayout

@@ -7,6 +7,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -15,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.openaudio.assistant.core.Config
 import com.openaudio.assistant.core.ClockWeather
 import com.openaudio.assistant.core.CalendarFestivals
@@ -107,6 +111,17 @@ class ClockActivity : AppCompatActivity() {
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
 
         clockPanel = findViewById(R.id.clockPanel)
+        val baseLeft = clockPanel.paddingLeft
+        val baseTop = clockPanel.paddingTop
+        val baseRight = clockPanel.paddingRight
+        val baseBottom = clockPanel.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(clockPanel) { view, insets ->
+            // 沉浸模式下避开挖孔/刘海，普通屏幕保留布局中的固定留白。
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(maxOf(baseLeft, cutout.left), maxOf(baseTop, cutout.top),
+                maxOf(baseRight, cutout.right), maxOf(baseBottom, cutout.bottom))
+            insets
+        }
         wavePanel = findViewById(R.id.wavePanel)
         waveClock = findViewById(R.id.waveClock)
         flipH0 = findViewById(R.id.flipH0)
@@ -132,6 +147,15 @@ class ClockActivity : AppCompatActivity() {
         }
         lnWeatherCard = findViewById(R.id.lnWeatherCard)
         lnWeatherDays = findViewById(R.id.lnWeatherDays)
+        findViewById<View>(R.id.clockDivider)?.let { divider ->
+            // 日历随月份增减周数时，让分隔线始终与日历卡上下沿对齐。
+            findViewById<View>(R.id.lnCalendarCard).addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                val height = bottom - top
+                if (height > 0 && divider.layoutParams.height != height) {
+                    divider.layoutParams = divider.layoutParams.apply { this.height = height }
+                }
+            }
+        }
         tvWaveState = findViewById(R.id.tvClockWaveState)
         tvHint = findViewById(R.id.tvClockHint)
 
@@ -142,6 +166,7 @@ class ClockActivity : AppCompatActivity() {
         tvLunar.background = GradientDrawable().apply {
             cornerRadius = 99f * dpV
             setColor(ContextCompat.getColor(this@ClockActivity, R.color.primary_light))
+            setStroke(maxOf(1, dpV.toInt()), (ThemeEngine.accent() and 0x00FFFFFF) or 0x55000000)
         }
         tvLunar.setPadding(
             (10 * dpV).toInt(), (4 * dpV).toInt(),
@@ -200,7 +225,13 @@ class ClockActivity : AppCompatActivity() {
         flipM0.setDigit(hm.substring(2, 3), true)
         flipM1.setDigit(hm.substring(3, 4), true)
         colonBlink.tick(((now / 1000) % 60).toInt())   // 冒号圆点按秒闪动（秒的视觉表达）
-        tvDate.text = fmtDate.format(Date(now))
+        val dateText = fmtDate.format(Date(now))
+        tvDate.text = SpannableString(dateText).apply {
+            val weekdayStart = dateText.lastIndexOf(' ') + 1
+            if (weekdayStart > 0 && weekdayStart < length) {
+                setSpan(ForegroundColorSpan(ThemeEngine.accent()), weekdayStart, length, 0)
+            }
+        }
         applyTimeStyle()
 
         val cal = Calendar.getInstance()
@@ -347,19 +378,21 @@ class ClockActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, (cellH * dp).toInt()).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 weight = 1f
             }
+            minimumHeight = (cellH * dp).toInt()
             val dayBox = FrameLayout(this@ClockActivity).apply {
-                layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (32 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (32 * dp).toInt())
             }
-            dayBox.addView(TextView(this@ClockActivity).apply {
-                // 固定 32dp 方框承载日号：今日选中圈为标准圆、列宽节奏一致
+            val hasRestBadge = HolidayData.isMultiDayRest(y, m, day)
+            val dayNumber = TextView(this@ClockActivity).apply {
                 layoutParams = FrameLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt(), Gravity.CENTER)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 text = day.toString()
                 textSize = 18f
+                setAutoSizeTextTypeUniformWithConfiguration(8, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 setTextColor(when {
                     isToday -> 0xFFFFFFFF.toInt()
                     outside -> secondary
@@ -373,20 +406,35 @@ class ClockActivity : AppCompatActivity() {
                         setColor(accent)
                     }
                 }
-            })
-            if (HolidayData.isMultiDayRest(y, m, day)) {
+            }
+            dayBox.addView(dayNumber)
+            if (hasRestBadge) {
                 dayBox.addView(TextView(this@ClockActivity).apply {
                     layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        (12 * dp).toInt(), (12 * dp).toInt(),
                         Gravity.TOP or Gravity.END
                     )
                     text = "休"
                     textSize = 9f
                     includeFontPadding = false
+                    gravity = Gravity.CENTER
+                    setSingleLine(true)
+                    setAutoSizeTextTypeUniformWithConfiguration(6, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(accent)
                     contentDescription = "假期休息"
                 })
+            }
+            dayBox.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+                val width = right - left
+                // 所有日期均使用相同列宽和字号，休息标记叠放在右上角。
+                val size = minOf((32 * dp).toInt(), width.coerceAtLeast(1))
+                val params = dayNumber.layoutParams as FrameLayout.LayoutParams
+                if (params.width != size || params.height != size) {
+                    params.width = size
+                    params.height = size
+                    dayNumber.layoutParams = params
+                }
             }
             addView(dayBox)
             addView(TextView(this@ClockActivity).apply {

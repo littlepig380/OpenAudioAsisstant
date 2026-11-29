@@ -34,58 +34,84 @@
 
                 <LinearLayout
                     android:id="@+id/rowTime"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <com.openaudio.assistant.FlipDigitView
                         android:id="@+id/flipH0"
-                        android:layout_width="96dp"
-                        android:layout_height="120dp" />
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="150dp" />
 
                     <com.openaudio.assistant.FlipDigitView
                         android:id="@+id/flipH1"
-                        android:layout_width="96dp"
-                        android:layout_height="120dp"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="150dp"
                         android:layout_marginStart="4dp" />
 
                     <!-- 冒号圆点：两个圆点按秒闪动，替代秒数小字 -->
                     <com.openaudio.assistant.ColonBlinkView
                         android:id="@+id/colonBlink"
                         android:layout_width="14dp"
-                        android:layout_height="120dp"
+                        android:layout_height="150dp"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp" />
 
                     <com.openaudio.assistant.FlipDigitView
                         android:id="@+id/flipM0"
-                        android:layout_width="96dp"
-                        android:layout_height="120dp" />
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="150dp" />
 
                     <com.openaudio.assistant.FlipDigitView
                         android:id="@+id/flipM1"
-                        android:layout_width="96dp"
-                        android:layout_height="120dp"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="150dp"
                         android:layout_marginStart="4dp" />
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/tvClockDate"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvClockDate"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:textColor="@color/text_secondary"
+                    android:maxLines="1"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="10sp"
+                    android:autoSizeMaxTextSize="18sp"
+                    android:autoSizeStepGranularity="1sp"
+                    android:textColor="@color/text_primary"
                     android:textSize="18sp" />
 
                 <TextView
                     android:id="@+id/tvClockLunar"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="9sp"
+                    android:autoSizeMaxTextSize="14sp"
+                    android:autoSizeStepGranularity="1sp"
                     android:textColor="@color/primary"
                     android:textSize="14sp" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/lnWeatherCard"
@@ -109,12 +135,11 @@
 
             <!-- 中：竖分隔线 -->
             <View
+                android:id="@+id/clockDivider"
                 android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="24dp"
-                android:layout_marginTop="30dp"
-                android:layout_marginEnd="24dp"
-                android:layout_marginBottom="30dp"
+                android:layout_height="1dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
                 android:background="@color/stroke" />
 
             <!-- 右：整月月历卡片 -->

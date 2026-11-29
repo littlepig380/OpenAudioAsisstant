@@ -124,7 +124,7 @@ class FlipDigitView @JvmOverloads constructor(
         addView(leafTop)
         addView(View(context).apply {
             // 中缝线：翻页铰链
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (2 * dp).toInt(), Gravity.CENTER_VERTICAL)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, maxOf(1, dp.toInt()), Gravity.CENTER_VERTICAL)
             setBackgroundColor(0xFF06070A.toInt())
         })
         layers = listOf(topStatic, bottomStatic, leafTop, leafBottom)
@@ -140,7 +140,11 @@ class FlipDigitView @JvmOverloads constructor(
         leafTop.clipBounds = Rect(0, 0, w, half)
         bottomStatic.clipBounds = Rect(0, half, w, h)
         leafBottom.clipBounds = Rect(0, half, w, h)
-        val ts = h * 0.95f   // 数字加大：接近满面板（Fliqlo 风），中缝剖开数字
+        // 保持数字的原始宽高比例，并按面板宽度限制字号，避免裁切。
+        topStatic.paint.textSize = 100f
+        val widestDigit = ('0'..'9').maxOf { topStatic.paint.measureText(it.toString()) }
+        val maxWidthSize = w * 0.96f * 100f / widestDigit
+        val ts = minOf(h * 1.03f, maxWidthSize)
         layers.forEach { it.applySize(ts) }
         applyGradient()
         // 入场翻页：首布局完成后从 0 翻到暂存的目标数字
