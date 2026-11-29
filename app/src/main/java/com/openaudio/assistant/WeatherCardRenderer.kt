@@ -19,7 +19,7 @@ object WeatherCardRenderer {
         val accent = ThemeEngine.accent()
         val landscape = activity.resources.configuration.orientation ==
             android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val currentTextSize = if (landscape) 28f else 25f
+        val currentTextSize = if (landscape) 28f else 22f
         val current = info.nowText.trim().split(Regex("\\s+"), limit = 2)
         val description = current.firstOrNull().orEmpty().ifBlank { "天气暂无数据" }
         val temp = current.getOrNull(1)?.takeIf { it.isNotBlank() && it != "--" }
@@ -33,6 +33,7 @@ object WeatherCardRenderer {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
+            minimumHeight = dp(52)
         }
         fun gap(size: Int) = View(activity).apply {
             layoutParams = LinearLayout.LayoutParams(dp(size), 1)
@@ -53,20 +54,20 @@ object WeatherCardRenderer {
             }
         })
         now.addView(label(info.city.ifBlank { "未知地点" }, currentTextSize, primary, true))
-        now.addView(gap(8))
+        now.addView(gap(if (landscape) 8 else 4))
         now.addView(WeatherIconView(activity).apply {
-            val size = dp(if (landscape) 52 else 38)
-            layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = dp(4) }
+            val size = dp(if (landscape) 52 else 40)
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = dp(if (landscape) 4 else 2) }
             setWeather(info.nowIcon, description)
         })
         now.addView(label(description, currentTextSize, primary, true))
-        now.addView(gap(8))
+        now.addView(gap(if (landscape) 8 else 4))
         now.addView(label(temp?.let { "${it.removeSuffix("°")}°" } ?: "--°", currentTextSize, primary, true))
-        now.addView(gap(10))
+        now.addView(gap(12))
         fun metric(title: String, value: String, color: Int) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            addView(label(title, if (landscape) 12f else 11f, secondary).apply {
+            addView(label(title, if (landscape) 12f else 14f, secondary).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -76,17 +77,17 @@ object WeatherCardRenderer {
                 gravity = Gravity.CENTER_HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(3) }
+                ).apply { topMargin = dp(if (landscape) 3 else 5) }
             })
         }
         val humidity = info.humidity.takeIf { it.isNotBlank() && it != "--" }
             ?.let { "${it.removeSuffix("%").removeSuffix("％")}%" } ?: "--"
         now.addView(metric("湿度", humidity, primary))
-        now.addView(gap(10))
+        now.addView(gap(if (landscape) 10 else 8))
         val air = info.air
         now.addView(metric("空气", air?.category ?: "--", if (air == null) secondary else accent))
-        now.addView(gap(10))
-        now.addView(metric(air?.standard ?: "AQI", air?.index?.toString() ?: "--",
+        now.addView(gap(if (landscape) 10 else 8))
+        now.addView(metric("AQI", air?.index?.toString() ?: "--",
             if (air == null) secondary else accent))
         val currentScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
@@ -125,14 +126,14 @@ object WeatherCardRenderer {
             column.addView(TextView(activity).apply {
                 val low = day.tempMin.takeIf { it.isNotBlank() } ?: "--"
                 val high = day.tempMax.takeIf { it.isNotBlank() } ?: "--"
-                text = "$low° / $high°"
+                text = if (landscape) "$low° / $high°" else "$low°/$high°"
                 textSize = 11f
                 gravity = Gravity.CENTER
                 setTextColor(primary)
                 setSingleLine(true)
                 includeFontPadding = false
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                setAutoSizeTextTypeUniformWithConfiguration(if (landscape) 8 else 7, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             })
             days.addView(column)
             columns.add(column)
@@ -143,37 +144,15 @@ object WeatherCardRenderer {
             contentDescription = "天气预报，可左右滑动查看更多天数"
             addView(days)
         }
-        if (landscape) {
-            // 预报列均分可见宽度，横屏空间足够时完整显示六天。
-            forecast.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-                val width = right - left - forecast.paddingLeft - forecast.paddingRight
-                if (width > 0 && width != oldRight - oldLeft) {
-                    val visibleCount = (width / dp(60)).coerceIn(1, 6)
-                    columns.forEachIndexed { index, column ->
-                        val params = column.layoutParams
-                        params.width = width / visibleCount + if (index % visibleCount < width % visibleCount) 1 else 0
-                        column.layoutParams = params
-                    }
-                }
-            }
-        } else {
-            // 根据实际字体和温度长度选择 5 列或 4 列，再把余数分配到各列，避免边缘半列。
-            forecast.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-                val width = right - left - forecast.paddingLeft - forecast.paddingRight
-                if (width > 0 && width != oldRight - oldLeft) {
-                    val paint = android.graphics.Paint().apply {
-                        textSize = 11f * activity.resources.displayMetrics.scaledDensity
-                    }
-                    val widestTemp = info.days.maxOfOrNull { day ->
-                        paint.measureText("${day.tempMin.ifBlank { "--" }}° / ${day.tempMax.ifBlank { "--" }}°")
-                    } ?: 0f
-                    val minColumn = maxOf(dp(60).toFloat(), widestTemp + dp(6))
-                    val visibleCount = if (width / 5f >= minColumn) 5 else 4
-                    columns.forEachIndexed { index, column ->
-                        val params = column.layoutParams
-                        params.width = width / visibleCount + if (index % visibleCount < width % visibleCount) 1 else 0
-                        column.layoutParams = params
-                    }
+        // 常规屏幕均分五列；极窄屏保留足够列宽，后续日期仍可滑动查看。
+        forecast.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val width = right - left - forecast.paddingLeft - forecast.paddingRight
+            if (width > 0 && width != oldRight - oldLeft) {
+                val visibleCount = (width / dp(48)).coerceIn(1, 5)
+                columns.forEachIndexed { index, column ->
+                    val params = column.layoutParams
+                    params.width = width / visibleCount + if (index % visibleCount < width % visibleCount) 1 else 0
+                    column.layoutParams = params
                 }
             }
         }
