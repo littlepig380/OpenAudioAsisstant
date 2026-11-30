@@ -14,12 +14,37 @@ import org.json.JSONObject
  *  - [TavilySearch]     Tavily（tavily.com，1000 credits/月免费）
  *  - [GoogleCseSearch]  Google Custom Search（100 次/天免费，2027-01 停服，需国际网络）
  *  - [BraveSearch]      Brave Search（每月 $5 免费额度，需国际网络）
+ *  - [DeepSeekSearch]   DeepSeek Search API（独立搜索，按成功请求计费）
  *
  * 所有 Provider 均通过 [SearchFactory] 按 search.provider 配置路由。
  */
 interface SearchProvider {
     /** @return 拼接好的搜索结果文本（供 LLM 消化） */
     suspend fun search(query: String, count: Int = 5): String
+}
+
+/** DeepSeek 官方 Search API：POST /v1/tools/search */
+class DeepSeekSearch : SearchProvider {
+    override suspend fun search(query: String, count: Int): String {
+        val key = Config.s(Config.K_SEARCH_DEEPSEEK_KEY)
+        if (key.isBlank()) throw HttpException(0, "DeepSeek Search API Key 未配置")
+        val trimmed = query.trim()
+        require(trimmed.isNotEmpty()) { "搜索关键词不能为空" }
+        val limit = trimmed.offsetByCodePoints(0, minOf(trimmed.codePointCount(0, trimmed.length), 128))
+        val body = JSONObject().put("query", trimmed.substring(0, limit))
+            .put("count", count.coerceIn(1, 50)).put("need_content", false)
+        val response = Http.postJson("https://api.deepseek.com/v1/tools/search",
+            mapOf("Authorization" to "Bearer $key"), body)
+        val results = JSONObject(response).optJSONArray("results")
+            ?: throw HttpException(0, "DeepSeek Search 响应缺少 results")
+        val out = StringBuilder()
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val summary = item.optString("summary", "").ifBlank { item.optString("snippet", "") }
+            out.append("[${i + 1}] ${item.optString("title", "")}\nURL: ${item.optString("url", "")}\n$summary\n\n")
+        }
+        return out.toString().ifBlank { "（搜索无结果）" }
+    }
 }
 
 /** 百度千帆·百度搜索 API：POST https://qianfan.baidubce.com/v2/ai_search/web_search */
@@ -238,6 +263,7 @@ object SearchFactory {
         "tavily" -> TavilySearch()
         "google" -> GoogleCseSearch()
         "brave" -> BraveSearch()
+        "deepseek" -> DeepSeekSearch()
         else -> null
     }
 }

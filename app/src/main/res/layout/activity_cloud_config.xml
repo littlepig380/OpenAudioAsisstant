@@ -50,60 +50,87 @@
             android:paddingTop="14dp"
             android:paddingBottom="24dp">
 
+            <LinearLayout style="@style/SettingsCard">
+                <TextView style="@style/SectionTitle" android:text="配置迁移" />
+                <TextView style="@style/HelpText" android:text="导出或导入语音识别、大模型、语音合成和搜索的全部服务配置。导出文件包含明文 API Key，请妥善保管。" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnCloudExport" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="导出配置" />
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnCloudImport" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="导入配置" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- ============ 语音识别（ASR） ============ -->
             <LinearLayout style="@style/SettingsCard">
 
                 <TextView style="@style/SectionTitle" android:text="@string/sec_asr" />
 
+                <TextView style="@style/FieldLabel" android:text="当前服务配置" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnAsrProfile" style="@style/BtnGhost" android:text="选择服务" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnAsrAdd" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="添加服务" />
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnAsrDelete" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="删除当前服务" />
+                </LinearLayout>
+                <TextView style="@style/FieldLabel" android:text="配置名称" />
+                <EditText android:id="@+id/etAsrName" style="@style/FieldInput" android:singleLine="true" />
+                <TextView style="@style/HelpText" android:text="选择服务后编辑，点击右上角保存后生效。" />
                 <Spinner
                     android:id="@+id/spAsr"
                     style="@style/FieldSpinner"
                     android:layout_marginTop="14dp" />
 
-                <TextView style="@style/FieldLabel" android:text="DeepSeek · Base URL" />
-                <EditText
-                    android:id="@+id/etAsrDsBaseUrl"
-                    style="@style/FieldInput"
-                    android:text="https://api.deepseek.com" />
+                <LinearLayout android:id="@+id/groupAsrDs" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek · Base URL" />
+                    <EditText
+                        android:id="@+id/etAsrDsBaseUrl"
+                        style="@style/FieldInput"
+                        android:text="https://api.deepseek.com" />
 
-                <TextView style="@style/FieldLabel" android:text="DeepSeek · API Key" />
-                <EditText
-                    android:id="@+id/etAsrDsKey"
-                    style="@style/FieldInput"
-                    android:hint="sk-..."
-                    android:inputType="textPassword" />
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek · API Key" />
+                    <EditText
+                        android:id="@+id/etAsrDsKey"
+                        style="@style/FieldInput"
+                        android:hint="sk-..."
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="火山引擎 · Resource ID（流式 2.0 小时版，默认即可）" />
-                <EditText android:id="@+id/etAsrVolAppId" style="@style/FieldInput" android:text="volc.seedasr.sauc.duration" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="火山引擎 · API Key（语音技术控制台 → API Key 管理，新版）" />
-                <EditText
-                    android:id="@+id/etAsrVolToken"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupAsrVol" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="火山引擎 · Resource ID（流式 2.0 小时版，默认即可）" />
+                    <EditText android:id="@+id/etAsrVolAppId" style="@style/FieldInput" android:text="volc.seedasr.sauc.duration" />
 
-                <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · Base URL" />
-                <EditText
-                    android:id="@+id/etAsrOaBaseUrl"
-                    style="@style/FieldInput"
-                    android:text="https://api.openai.com/v1" />
+                    <TextView style="@style/FieldLabel" android:text="火山引擎 · API Key（语音技术控制台 → API Key 管理，新版）" />
+                    <EditText
+                        android:id="@+id/etAsrVolToken"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · API Key" />
-                <EditText
-                    android:id="@+id/etAsrOaKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · 模型名" />
-                <EditText
-                    android:id="@+id/etAsrOaModel"
-                    style="@style/FieldInput"
-                    android:text="whisper-1" />
+                <LinearLayout android:id="@+id/groupAsrOa" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · Base URL" />
+                    <EditText
+                        android:id="@+id/etAsrOaBaseUrl"
+                        style="@style/FieldInput"
+                        android:text="https://api.openai.com/v1" />
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnAsrOaPick"
-                    style="@style/BtnGhost"
-                    android:text="从服务加载模型列表（用上方 Base URL + API Key）" />
+                    <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · API Key" />
+                    <EditText
+                        android:id="@+id/etAsrOaKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
+
+                    <TextView style="@style/FieldLabel" android:text="OpenAI 兼容 · 模型名" />
+                    <EditText
+                        android:id="@+id/etAsrOaModel"
+                        style="@style/FieldInput"
+                        android:text="whisper-1" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnAsrOaPick"
+                        style="@style/BtnGhost"
+                        android:text="从服务加载模型列表（用上方 Base URL + API Key）" />
+                </LinearLayout>
+
             </LinearLayout>
 
             <!-- ============ 大模型（LLM） ============ -->
@@ -111,29 +138,65 @@
 
                 <TextView style="@style/SectionTitle" android:text="@string/sec_llm" />
 
+                <TextView style="@style/FieldLabel" android:text="当前服务配置" />
+                <TextView style="@style/HelpText" android:text="新增其他服务请点击“添加服务”；点击当前服务可切换。修改后请点击右上角保存，选中的服务将在下一次语音会话或文字请求中使用。模型列表无法加载时可手动填写模型名。" />
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnLlmProfile"
+                    style="@style/BtnGhost"
+                    android:text="选择服务" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnLlmAdd"
+                        style="@style/BtnGhost"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="添加服务" />
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnLlmDelete"
+                        style="@style/BtnGhost"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="删除当前服务" />
+                </LinearLayout>
+                <TextView style="@style/FieldLabel" android:text="配置名称" />
+                <EditText android:id="@+id/etLlmName" style="@style/FieldInput"
+                    android:hint="例如：DeepSeek / Kimi" android:singleLine="true" />
+
                 <TextView style="@style/FieldLabel" android:text="引擎（协议）" />
                 <Spinner
                     android:id="@+id/spLlm"
                     style="@style/FieldSpinner" />
 
-                <TextView style="@style/HelpText"
-                    android:text="OpenAI 兼容：DeepSeek / Kimi / GLM 等，只需改 Base URL 与模型名；火山方舟 Responses：用豆包 seed 模型，联网搜索服务端内置，无需单独搜索 Key" />
+                <LinearLayout android:id="@+id/groupLlmArk" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/HelpText" android:text="方舟 Responses 使用固定的方舟接口，支持联网内容插件。" />
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/swArkSearch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="方舟引擎·联网搜索（仅方舟模式生效）" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swArkSearch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="方舟引擎·联网搜索（仅方舟模式生效）" />
+                    <TextView style="@style/HelpText"
+                        android:text="走联网内容插件：每月 2 万次免费，超出 4 元/千次；需在方舟控制台·应用组件库开通「联网内容插件」" />
 
-                <TextView style="@style/HelpText"
-                    android:text="走联网内容插件：每月 2 万次免费，超出 4 元/千次；需在方舟控制台·应用组件库开通「联网内容插件」" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="Base URL（OpenAI 兼容模式用；方舟模式自动固定为 ark 接口）" />
-                <EditText
-                    android:id="@+id/etLlmBaseUrl"
-                    style="@style/FieldInput"
-                    android:text="https://api.deepseek.com/v1" />
+                <LinearLayout android:id="@+id/groupLlmOpenai" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/HelpText" android:text="OpenAI 兼容协议可用于 DeepSeek、Kimi、GLM 等服务。" />
+                    <TextView style="@style/FieldLabel" android:text="Base URL（OpenAI 兼容模式用；方舟模式自动固定为 ark 接口）" />
+                    <EditText
+                        android:id="@+id/etLlmBaseUrl"
+                        style="@style/FieldInput"
+                        android:text="https://api.deepseek.com/v1" />
+
+                    <TextView style="@style/FieldLabel" android:text="推理强度（支持该参数的 OpenAI 模型）" />
+                    <Spinner android:id="@+id/spLlmReasoning" style="@style/FieldSpinner" />
+                    <TextView style="@style/HelpText" android:text="默认不指定；仅对支持 reasoning_effort 的模型选择强度，各模型支持的档位可能不同。强度越高通常耗时和费用越高。" />
+
+                </LinearLayout>
 
                 <TextView style="@style/FieldLabel" android:text="API Key" />
                 <EditText
@@ -142,7 +205,7 @@
                     android:hint="sk-... / 方舟模式填 ARK Key"
                     android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="模型名（DeepSeek: deepseek-flash / 方舟: deepseek-v4-flash-ga-260731 等，或接入点 ep-xxx）" />
+                <TextView style="@style/FieldLabel" android:text="模型名或接入点 ID" />
                 <EditText
                     android:id="@+id/etLlmModel"
                     style="@style/FieldInput"
@@ -151,7 +214,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnLlmPick"
                     style="@style/BtnGhost"
-                    android:text="从服务加载模型列表（用上方 API Key；方舟模式自动用方舟接口）" />
+                    android:text="从当前服务加载模型列表" />
             </LinearLayout>
 
             <!-- ============ 语音合成（TTS） ============ -->
@@ -159,40 +222,55 @@
 
                 <TextView style="@style/SectionTitle" android:text="@string/sec_tts" />
 
+                <TextView style="@style/FieldLabel" android:text="当前服务配置" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnTtsProfile" style="@style/BtnGhost" android:text="选择服务" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnTtsAdd" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="添加服务" />
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnTtsDelete" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="删除当前服务" />
+                </LinearLayout>
+                <TextView style="@style/FieldLabel" android:text="配置名称" />
+                <EditText android:id="@+id/etTtsName" style="@style/FieldInput" android:singleLine="true" />
+                <TextView style="@style/HelpText" android:text="选择服务后编辑，点击右上角保存后生效。" />
                 <Spinner
                     android:id="@+id/spTts"
                     style="@style/FieldSpinner"
                     android:layout_marginTop="14dp" />
 
-                <TextView style="@style/FieldLabel" android:text="DeepSeek · Base URL" />
-                <EditText
-                    android:id="@+id/etTtsDsBaseUrl"
-                    style="@style/FieldInput"
-                    android:text="https://api.deepseek.com" />
+                <LinearLayout android:id="@+id/groupTtsDs" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek · Base URL" />
+                    <EditText
+                        android:id="@+id/etTtsDsBaseUrl"
+                        style="@style/FieldInput"
+                        android:text="https://api.deepseek.com" />
 
-                <TextView style="@style/FieldLabel" android:text="DeepSeek · API Key" />
-                <EditText
-                    android:id="@+id/etTtsDsKey"
-                    style="@style/FieldInput"
-                    android:hint="sk-..."
-                    android:inputType="textPassword" />
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek · API Key" />
+                    <EditText
+                        android:id="@+id/etTtsDsKey"
+                        style="@style/FieldInput"
+                        android:hint="sk-..."
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="DeepSeek · 音色（stella 女 / tide 男）" />
-                <EditText
-                    android:id="@+id/etTtsDsVoice"
-                    style="@style/FieldInput"
-                    android:text="stella" />
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek · 音色（stella 女 / tide 男）" />
+                    <EditText
+                        android:id="@+id/etTtsDsVoice"
+                        style="@style/FieldInput"
+                        android:text="stella" />
 
-                <TextView style="@style/FieldLabel" android:text="火山引擎 · API Key（console.volcengine.com/speech 控制台·API Key 管理）" />
-                <EditText
-                    android:id="@+id/etTtsVolKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="火山引擎 · 音色（豆包语音合成大模型，2.0 音色效果更佳）" />
-                <Spinner
-                    android:id="@+id/spTtsVolVoice"
-                    style="@style/FieldSpinner" />
+                <LinearLayout android:id="@+id/groupTtsVol" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="火山引擎 · API Key（console.volcengine.com/speech 控制台·API Key 管理）" />
+                    <EditText
+                        android:id="@+id/etTtsVolKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
+
+                    <TextView style="@style/FieldLabel" android:text="火山引擎 · 音色（豆包语音合成大模型，2.0 音色效果更佳）" />
+                    <Spinner
+                        android:id="@+id/spTtsVolVoice"
+                        style="@style/FieldSpinner" />
+                </LinearLayout>
+
             </LinearLayout>
 
             <!-- ============ 联网搜索 ============ -->
@@ -204,57 +282,93 @@
                     android:text="开启后，模型遇到时效性问题（新闻/天气/价格等）会自动搜索并分析答案" />
 
                 <TextView style="@style/FieldLabel" android:text="搜索服务商" />
+                <TextView style="@style/FieldLabel" android:text="当前服务配置" />
+                <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSearchProfile" style="@style/BtnGhost" android:text="选择服务" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSearchAdd" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="添加服务" />
+                    <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSearchDelete" style="@style/BtnGhost" android:layout_width="0dp" android:layout_weight="1" android:text="删除当前服务" />
+                </LinearLayout>
+                <TextView style="@style/FieldLabel" android:text="配置名称" />
+                <EditText android:id="@+id/etSearchName" style="@style/FieldInput" android:singleLine="true" />
+                <TextView style="@style/HelpText" android:text="选择服务后编辑，点击右上角保存后生效。" />
                 <Spinner
                     android:id="@+id/spSearch"
                     style="@style/FieldSpinner" />
 
-                <TextView style="@style/FieldLabel" android:text="博查 AI · API Key（open.bochaai.com，国内推荐）" />
-                <EditText
-                    android:id="@+id/etBochaKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupSearchBocha" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="博查 AI · API Key（open.bochaai.com，国内推荐）" />
+                    <EditText
+                        android:id="@+id/etBochaKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="Tavily · API Key（app.tavily.com，注册即送免费额度）" />
-                <EditText
-                    android:id="@+id/etTavilyKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="百度千帆 · API Key（qianfan.baidubce.com，两个百度服务共用）" />
-                <EditText
-                    android:id="@+id/etBaiduKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupSearchTavily" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="Tavily · API Key（app.tavily.com，注册即送免费额度）" />
+                    <EditText
+                        android:id="@+id/etTavilyKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="百度千帆 · 智能搜索生成 总结模型（千帆已开通模型，如 deepseek-v4-flash）" />
-                <EditText
-                    android:id="@+id/etBaiduModel"
-                    style="@style/FieldInput"
-                    android:text="deepseek-v4-flash" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="火山方舟 · API Key（console.volcengine.com/ark）" />
-                <EditText
-                    android:id="@+id/etVolcanoKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupSearchBaidu" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="百度千帆 · API Key（qianfan.baidubce.com，两个百度服务共用）" />
+                    <EditText
+                        android:id="@+id/etBaiduKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
 
-                <TextView style="@style/FieldLabel" android:text="火山方舟 · Bot ID（创建开启联网搜索的智能体后获取）" />
-                <EditText android:id="@+id/etVolcanoBot" style="@style/FieldInput" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="Google · API Key（需国际网络，console.cloud.google.com）" />
-                <EditText
-                    android:id="@+id/etGoogleKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupSearchBaiduModel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="百度千帆 · 智能搜索生成 总结模型（千帆已开通模型，如 deepseek-v4-flash）" />
+                    <EditText
+                        android:id="@+id/etBaiduModel"
+                        style="@style/FieldInput"
+                        android:text="deepseek-v4-flash" />
 
-                <TextView style="@style/FieldLabel" android:text="Google · 搜索引擎 ID cx（programmablesearchengine.google.com 创建）" />
-                <EditText android:id="@+id/etGoogleCx" style="@style/FieldInput" />
+                </LinearLayout>
 
-                <TextView style="@style/FieldLabel" android:text="Brave · API Key（brave.com/search/api，需国际网络）" />
-                <EditText
-                    android:id="@+id/etBraveKey"
-                    style="@style/FieldInput"
-                    android:inputType="textPassword" />
+                <LinearLayout android:id="@+id/groupSearchVol" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="火山方舟 · API Key（console.volcengine.com/ark）" />
+                    <EditText
+                        android:id="@+id/etVolcanoKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
+
+                    <TextView style="@style/FieldLabel" android:text="火山方舟 · Bot ID（创建开启联网搜索的智能体后获取）" />
+                    <EditText android:id="@+id/etVolcanoBot" style="@style/FieldInput" />
+
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/groupSearchGoogle" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="Google · API Key（需国际网络，console.cloud.google.com）" />
+                    <EditText
+                        android:id="@+id/etGoogleKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
+
+                    <TextView style="@style/FieldLabel" android:text="Google · 搜索引擎 ID cx（programmablesearchengine.google.com 创建）" />
+                    <EditText android:id="@+id/etGoogleCx" style="@style/FieldInput" />
+
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/groupSearchBrave" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="Brave · API Key（brave.com/search/api，需国际网络）" />
+                    <EditText
+                        android:id="@+id/etBraveKey"
+                        style="@style/FieldInput"
+                        android:inputType="textPassword" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/groupSearchDeepSeek" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/FieldLabel" android:text="DeepSeek Search · API Key" />
+                    <EditText android:id="@+id/etSearchDeepSeekKey" style="@style/FieldInput" android:inputType="textPassword" />
+                    <TextView style="@style/HelpText" android:text="使用 DeepSeek 官方 API Key；独立搜索按成功请求计费，具体以官方价格为准。" />
+                </LinearLayout>
+
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

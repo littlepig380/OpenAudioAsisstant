@@ -34,7 +34,7 @@ class SettingsActivity : AppCompatActivity() {
         private val SEARCH_NAMES = mapOf(
             "off" to "关闭", "baidu" to "百度", "baidu_agent" to "百度智能",
             "bocha" to "博查", "volcano" to "方舟", "tavily" to "Tavily",
-            "google" to "Google", "brave" to "Brave"
+            "google" to "Google", "brave" to "Brave", "deepseek" to "DeepSeek Search"
         )
     }
 

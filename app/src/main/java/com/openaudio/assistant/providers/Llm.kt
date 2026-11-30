@@ -55,9 +55,11 @@ suspend fun Llm.extractMemories(userText: String, assistantText: String): List<S
 }
 
 /** 按配置返回当前 LLM 实现。 */
-fun createLlm(): Llm =
-    if (Config.llmProvider == Config.LLM_ARK) ArkResponsesLlm()
-    else OpenAiCompatLlm()
+fun createLlm(): Llm {
+    val profile = Config.activeLlmProfile()
+    return if (profile.provider == Config.LLM_ARK) ArkResponsesLlm(profile)
+    else OpenAiCompatLlm(profile)
+}
 
 /**
  * 大模型 Provider：OpenAI 兼容协议（/chat/completions）。
@@ -66,17 +68,24 @@ fun createLlm(): Llm =
  * 联网搜索：支持 function calling 的模型，
  * 当搜索已配置时，模型可自主决定是否调用 web_search 工具，搜索结果回填后生成最终答案。
  */
-class OpenAiCompatLlm : Llm {
+class OpenAiCompatLlm(private val profile: Config.LlmProfile = Config.activeLlmProfile()) : Llm {
 
     private fun base(): String =
-        Config.s(Config.K_LLM_BASE, "https://api.deepseek.com/v1").trimEndEndSlash()
+        profile.baseUrl.trimEnd('/')
 
-    private fun key(): String = Config.s(Config.K_LLM_KEY)
+    private fun key(): String = profile.key
 
-    private fun model(): String = Config.s(Config.K_LLM_MODEL, "deepseek-flash")
+    private fun model(): String = profile.model
 
     /** 发送 chat/completions 请求，返回响应 JSON */
     private suspend fun postChat(body: JSONObject): JSONObject {
+        if (profile.reasoningEffort in setOf("none", "minimal", "low", "medium", "high", "xhigh")) {
+            body.put("reasoning_effort", profile.reasoningEffort)
+            // 推理模型使用 max_completion_tokens，预算同时包含推理和最终回答。
+            body.remove("temperature")
+            body.remove("max_tokens")
+            body.put("max_completion_tokens", 8192)
+        }
         val resp = Http.postJson(
             "${base()}/chat/completions",
             mapOf(
@@ -215,14 +224,14 @@ class OpenAiCompatLlm : Llm {
  *   - 注意：一旦写 sources=["doubao"] 就变成豆包搜索 Custom 版（0.02 元/次、无免费额度）
  * 控量：max_keyword=2 / limit=8 / max_tool_calls=2，防止一轮对话烧多次免费额度。
  */
-class ArkResponsesLlm : Llm {
+class ArkResponsesLlm(private val profile: Config.LlmProfile = Config.activeLlmProfile()) : Llm {
 
     private val endpoint = "https://ark.cn-beijing.volces.com/api/v3/responses"
 
-    private fun key(): String = Config.s(Config.K_LLM_KEY)
+    private fun key(): String = profile.key
 
     private fun model(): String =
-        Config.s(Config.K_LLM_MODEL).ifBlank { "doubao-seed-2-1-pro-260915" }
+        profile.model.ifBlank { "doubao-seed-2-1-pro-260915" }
 
     /** Chat messages -> (instructions, input)：system 消息合并进 instructions，其余转 input 数组 */
     private fun splitMessages(messages: List<JSONObject>): Pair<String, JSONArray> {
@@ -290,7 +299,7 @@ class ArkResponsesLlm : Llm {
      * 拿到结构化数据后由模型口语化整合输出。
      */
     override suspend fun chatWithSearch(messages: List<JSONObject>): String {
-        val useSearch = Config.arkSearchEnabled
+        val useSearch = profile.arkSearch
         val localTools = ToolRegistry.available()
         if (!useSearch && localTools.isEmpty()) return chat(messages)
         val (sys, input) = splitMessages(messages)

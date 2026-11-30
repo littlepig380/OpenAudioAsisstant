@@ -38,6 +38,161 @@ object Config {
     const val K_LLM_MODEL = "llm.model"
     const val K_LLM_PROVIDER = "llm.provider"           // openai / ark
     const val K_LLM_ARK_SEARCH = "llm.ark.web_search"   // 方舟模式：是否挂联网内容插件工具
+    private const val K_LLM_PROFILES = "llm.profiles.v1"
+    private const val K_LLM_ACTIVE_PROFILE = "llm.profile.active"
+
+    data class LlmProfile(val id: String, val name: String, val provider: String,
+                          val baseUrl: String, val key: String, val model: String,
+                          val arkSearch: Boolean, val reasoningEffort: String = "") : java.io.Serializable
+
+    private fun parseLlmProfiles(values: Map<String, *>): List<LlmProfile> {
+        val raw = values[K_LLM_PROFILES] as? String
+        if (raw == null) return listOf(LlmProfile("legacy", "当前配置",
+            values[K_LLM_PROVIDER] as? String ?: LLM_OPENAI,
+            values[K_LLM_BASE] as? String ?: "https://api.deepseek.com/v1",
+            values[K_LLM_KEY] as? String ?: "", values[K_LLM_MODEL] as? String ?: "deepseek-flash",
+            values[K_LLM_ARK_SEARCH] as? Boolean ?: true))
+        val array = org.json.JSONArray(raw)
+        val result = (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            LlmProfile(obj.getString("id"), obj.getString("name"), obj.getString("provider"),
+                obj.getString("baseUrl"), obj.getString("key"), obj.getString("model"), obj.optBoolean("arkSearch", true),
+                obj.optString("reasoningEffort", ""))
+        }
+        require(result.isNotEmpty() && result.map { it.id }.distinct().size == result.size)
+        return result
+    }
+
+    fun llmProfilesReadable(): Boolean = runCatching { parseLlmProfiles(prefs.all) }.isSuccess
+    fun llmProfiles(): List<LlmProfile> = parseLlmProfiles(prefs.all)
+    fun activeLlmProfileId(): String = s(K_LLM_ACTIVE_PROFILE, "legacy")
+
+    fun activeLlmProfile(): LlmProfile {
+        val values = prefs.all
+        // 损坏时保留原配置数据，运行时使用最后一次同步的旧字段。
+        val profiles = runCatching { parseLlmProfiles(values) }.getOrElse {
+            parseLlmProfiles(values.filterKeys { it != K_LLM_PROFILES })
+        }
+        return profiles.firstOrNull { it.id == (values[K_LLM_ACTIVE_PROFILE] as? String ?: "legacy") } ?: profiles.first()
+    }
+
+    /** 一次写入全部配置和生效配置，避免对话读取到不同服务的 URL、Key、模型混合。 */
+    fun saveLlmProfiles(profiles: List<LlmProfile>, activeId: String) {
+        val edit = prefs.edit()
+        writeLlmProfiles(edit, profiles, activeId)
+        edit.apply()
+    }
+
+    private fun writeLlmProfiles(edit: SharedPreferences.Editor, profiles: List<LlmProfile>, activeId: String) {
+        require(profiles.isNotEmpty())
+        val active = profiles.first { it.id == activeId }
+        val json = org.json.JSONArray()
+        profiles.forEach { p -> json.put(org.json.JSONObject().apply {
+            put("id", p.id); put("name", p.name); put("provider", p.provider)
+            put("baseUrl", p.baseUrl); put("key", p.key); put("model", p.model); put("arkSearch", p.arkSearch)
+            put("reasoningEffort", p.reasoningEffort)
+        }) }
+        edit.putString(K_LLM_PROFILES, json.toString()).putString(K_LLM_ACTIVE_PROFILE, active.id)
+            .putString(K_LLM_PROVIDER, active.provider).putString(K_LLM_BASE, active.baseUrl)
+            .putString(K_LLM_KEY, active.key).putString(K_LLM_MODEL, active.model)
+            .putBoolean(K_LLM_ARK_SEARCH, active.arkSearch)
+    }
+
+    /** ASR、TTS 和搜索配置各自独立；字段键仍与原有调用方兼容。 */
+    data class ServiceProfile(val id: String, val name: String, val provider: String,
+                              val fields: Map<String, String>) : java.io.Serializable
+
+    fun serviceKeys(section: String): Map<String, String> = when (section) {
+        "asr" -> linkedMapOf(K_ASR_DS_BASE to "https://api.deepseek.com", K_ASR_DS_KEY to "",
+            K_ASR_VOL_APPID to "volc.seedasr.sauc.duration", K_ASR_VOL_TOKEN to "",
+            K_ASR_OA_BASE to "https://api.openai.com/v1", K_ASR_OA_KEY to "", K_ASR_OA_MODEL to "whisper-1")
+        "tts" -> linkedMapOf(K_TTS_DS_BASE to "https://api.deepseek.com", K_TTS_DS_KEY to "",
+            K_TTS_DS_VOICE to "stella", K_TTS_VOL_KEY to "", K_TTS_VOL_APPID to "", K_TTS_VOL_TOKEN to "",
+            K_TTS_VOL_VOICE to "zh_female_tuanzi_uranus_bigtts")
+        "search" -> linkedMapOf(K_SEARCH_BOCHA_KEY to "", K_SEARCH_TAVILY_KEY to "", K_SEARCH_BAIDU_KEY to "",
+            K_SEARCH_BAIDU_MODEL to "deepseek-v4-flash", K_SEARCH_VOLCANO_KEY to "", K_SEARCH_VOLCANO_BOT to "",
+            K_SEARCH_GOOGLE_KEY to "", K_SEARCH_GOOGLE_CX to "", K_SEARCH_BRAVE_KEY to "", K_SEARCH_DEEPSEEK_KEY to "")
+        else -> error("未知服务类型")
+    }
+
+    private fun serviceProviderKey(section: String) = when (section) {
+        "asr" -> K_ASR_PROVIDER
+        "tts" -> K_TTS_PROVIDER
+        "search" -> K_SEARCH_PROVIDER
+        else -> error("未知服务类型")
+    }
+
+    fun serviceProfiles(section: String, providers: List<String>, names: List<String>): Pair<List<ServiceProfile>, String> {
+        val values = prefs.all
+        val raw = values["$section.profiles.v1"] as? String
+        if (raw == null) {
+            val fields = serviceKeys(section).mapValues { (key, default) -> values[key] as? String ?: default }
+            val selected = values[serviceProviderKey(section)] as? String ?: when (section) {
+                "asr" -> ASR_DEEPSEEK
+                "tts" -> TTS_VOLCANO
+                else -> "off"
+            }
+            val profiles = providers.mapIndexed { index, provider -> ServiceProfile("legacy-$provider", names[index], provider, fields) }
+            return profiles to (profiles.firstOrNull { it.provider == selected } ?: profiles.first()).id
+        }
+        val array = org.json.JSONArray(raw)
+        val profiles = (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            val jsonFields = obj.getJSONObject("fields")
+            val fields = serviceKeys(section).mapValues { (key, default) -> jsonFields.optString(key, default) }
+            ServiceProfile(obj.getString("id"), obj.getString("name"), obj.getString("provider"), fields)
+        }.toMutableList()
+        require(profiles.isNotEmpty() && profiles.map { it.id }.distinct().size == profiles.size &&
+            profiles.all { it.provider in providers })
+        // 旧版已保存的搜索列表不会自动包含后来新增的供应商，只迁移一次。
+        // 保存后记录迁移状态，避免用户主动删除后又自动出现。
+        if (section == "search" && values["search.deepseek.profile_migrated"] != true &&
+            profiles.none { it.provider == "deepseek" }) {
+            val position = providers.indexOf("deepseek")
+            if (position >= 0) {
+                val id = java.util.UUID.randomUUID().toString()
+                profiles.add(ServiceProfile(id, names[position], "deepseek", serviceKeys(section)))
+            }
+        }
+        val active = values["$section.profile.active"] as? String
+        return profiles to (profiles.firstOrNull { it.id == active } ?: profiles.first()).id
+    }
+
+    fun saveServiceProfiles(section: String, profiles: List<ServiceProfile>, activeId: String) {
+        val edit = prefs.edit()
+        writeServiceProfiles(edit, section, profiles, activeId)
+        edit.apply()
+    }
+
+    private fun writeServiceProfiles(edit: SharedPreferences.Editor, section: String, profiles: List<ServiceProfile>, activeId: String) {
+        require(profiles.isNotEmpty())
+        val active = profiles.first { it.id == activeId }
+        val array = org.json.JSONArray()
+        profiles.forEach { p ->
+            val fields = org.json.JSONObject()
+            p.fields.forEach { (key, value) -> fields.put(key, value) }
+            array.put(org.json.JSONObject().put("id", p.id).put("name", p.name)
+                .put("provider", p.provider).put("fields", fields))
+        }
+        edit.putString("$section.profiles.v1", array.toString())
+            .putString("$section.profile.active", active.id).putString(serviceProviderKey(section), active.provider)
+        if (section == "search") edit.putBoolean("search.deepseek.profile_migrated", true)
+        serviceKeys(section).forEach { (key, default) -> edit.putString(key, active.fields[key] ?: default) }
+    }
+
+    data class ServiceProfiles(val profiles: List<ServiceProfile>, val activeId: String)
+    data class CloudProfiles(val llm: List<LlmProfile>, val llmActiveId: String,
+                             val asr: ServiceProfiles, val tts: ServiceProfiles, val search: ServiceProfiles)
+
+    /** 所有云端配置一次写入，避免导入时只恢复部分模块。 */
+    fun saveCloudProfiles(cloud: CloudProfiles): Boolean {
+        val edit = prefs.edit()
+        writeLlmProfiles(edit, cloud.llm, cloud.llmActiveId)
+        writeServiceProfiles(edit, "asr", cloud.asr.profiles, cloud.asr.activeId)
+        writeServiceProfiles(edit, "tts", cloud.tts.profiles, cloud.tts.activeId)
+        writeServiceProfiles(edit, "search", cloud.search.profiles, cloud.search.activeId)
+        return edit.commit()
+    }
 
     // ---------- 快速回答（高频时效问题本地/专用 API 直答） ----------
     const val K_QUICK_ENABLED = "quick.enabled"          // 快速回答总开关（默认开）
@@ -83,6 +238,7 @@ object Config {
     const val K_SEARCH_GOOGLE_KEY = "search.google.key"         // Google API Key
     const val K_SEARCH_GOOGLE_CX = "search.google.cx"           // Google CSE 搜索引擎 ID
     const val K_SEARCH_BRAVE_KEY = "search.brave.key"           // Brave Search API Key
+    const val K_SEARCH_DEEPSEEK_KEY = "search.deepseek.key"     // DeepSeek Search API Key
 
     const val K_BOOT_AUTO = "boot.auto_start"
     const val K_MEM_EXTRACT = "memory.auto_extract"
@@ -256,6 +412,6 @@ object Config {
     }
 
     /** LLM 三要素是否已配置（对话闭环的最低要求） */
-    fun llmReady(): Boolean =
-        s(K_LLM_BASE).isNotBlank() && s(K_LLM_KEY).isNotBlank() && s(K_LLM_MODEL).isNotBlank()
+    fun llmReady(): Boolean = (llmProvider == LLM_ARK || s(K_LLM_BASE).isNotBlank()) &&
+        s(K_LLM_KEY).isNotBlank() && s(K_LLM_MODEL).isNotBlank()
 }

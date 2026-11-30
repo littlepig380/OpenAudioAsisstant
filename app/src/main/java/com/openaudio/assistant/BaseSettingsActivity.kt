@@ -86,18 +86,19 @@ abstract class BaseSettingsActivity : AppCompatActivity() {
         val headers = if (key.isNotBlank()) mapOf("Authorization" to "Bearer $key") else emptyMap()
         val text = Http.get(url, headers)
         val arr = JSONObject(text).optJSONArray("data")
-            ?: throw com.openaudio.assistant.providers.HttpException(0, "响应无 data 字段：${text.take(120)}")
+            ?: throw IllegalArgumentException("响应无 data 字段")
         val ids = ArrayList<String>()
         for (i in 0 until arr.length()) {
             val m = arr.optJSONObject(i) ?: continue
-            if (domainFilter != null && m.optString("domain") != domainFilter) continue
+            if (domainFilter != null && m.optString("domain").isNotBlank() && m.optString("domain") != domainFilter) continue
             m.optString("id").takeIf { it.isNotBlank() }?.let { ids.add(it) }
         }
         ids
     }
 
     /** 用当前输入框里的 Base URL + Key 拉模型列表，弹窗选择后回填目标输入框 */
-    protected fun pickModel(target: EditText, baseUrl: String, key: String, domainFilter: String?) {
+    protected fun pickModel(target: EditText, baseUrl: String, key: String, domainFilter: String?,
+                            stillCurrent: () -> Boolean = { true }) {
         if (baseUrl.isBlank()) {
             Toast.makeText(this, "请先填写 Base URL", Toast.LENGTH_SHORT).show()
             return
@@ -107,20 +108,24 @@ abstract class BaseSettingsActivity : AppCompatActivity() {
             try {
                 val models = fetchModelIds(baseUrl, key, domainFilter)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed || !stillCurrent()) return@runOnUiThread
                     if (models.isEmpty()) {
                         Toast.makeText(this, "未获取到模型，请检查 Base URL / API Key", Toast.LENGTH_LONG).show()
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("选择模型（${models.size} 个可用）")
                             .setItems(models.toTypedArray()) { _, which ->
-                                target.setText(models[which])
+                                if (stillCurrent()) target.setText(models[which])
                             }
                             .show()
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    Toast.makeText(this, "加载失败：${e.message?.take(150)}", Toast.LENGTH_LONG).show()
+                    if (isFinishing || isDestroyed || !stillCurrent()) return@runOnUiThread
+                    val code = (e as? com.openaudio.assistant.providers.HttpException)?.code
+                    val reason = if (code != null && code > 0) "（HTTP $code）" else ""
+                    Toast.makeText(this, "模型列表加载失败$reason，请检查地址、Key 和网络，或手动填写模型名", Toast.LENGTH_LONG).show()
                 }
             }
         }.apply { isDaemon = true }.start()
