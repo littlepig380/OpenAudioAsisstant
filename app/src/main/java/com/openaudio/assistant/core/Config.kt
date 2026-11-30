@@ -56,6 +56,9 @@ object Config {
     const val K_TTS_VOL_VOICE = "tts.volcano.voice_type"   // 音色 ID（下拉选择）
 
     const val K_WAKE_ENABLED = "wake.enabled"
+    const val K_WAKE_SCREEN_OFF = "wake.screen_off" // 与原有始终监听行为兼容，默认开启
+    const val K_WAKE_BOOT = "wake.policy.boot"
+    const val K_WAKE_APP_OPEN = "wake.policy.app_open"
     const val K_WAKE_THRESHOLD = "wake.threshold"
     const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.4）
     const val K_WAKE_REPLY_DELAY = "wake.reply_delay_ms"     // 唤醒命中 → 语音应答间隔（ms，默认 500）
@@ -104,6 +107,16 @@ object Config {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("openaudio_config", Context.MODE_PRIVATE)
+        // 将旧版“总开关 + 息屏开关”迁移为“开机自启监听 + 软件打开时监听”。
+        if (!prefs.contains(K_WAKE_BOOT) && !prefs.contains(K_WAKE_APP_OPEN)) {
+            val oldEnabled = prefs.getBoolean(K_WAKE_ENABLED, true)
+            val oldBoot = prefs.getBoolean(K_BOOT_AUTO, true)
+            val oldScreenOff = prefs.getBoolean(K_WAKE_SCREEN_OFF, true)
+            prefs.edit()
+                .putBoolean(K_WAKE_BOOT, oldEnabled && oldBoot && oldScreenOff)
+                .putBoolean(K_WAKE_APP_OPEN, oldEnabled)
+                .apply()
+        }
     }
 
     fun s(key: String, def: String = ""): String = prefs.getString(key, def) ?: def
@@ -129,6 +142,9 @@ object Config {
     val arkSearchEnabled: Boolean get() = b(K_LLM_ARK_SEARCH, true)
     val ttsProvider: String get() = s(K_TTS_PROVIDER, TTS_VOLCANO)   // 默认火山·豆包语音；未配 Key 时工厂自动回退系统 TTS
     val wakeEnabled: Boolean get() = b(K_WAKE_ENABLED, true)
+    val wakeScreenOff: Boolean get() = b(K_WAKE_SCREEN_OFF, true)
+    val wakeBootListening: Boolean get() = b(K_WAKE_BOOT, true)
+    val wakeAppOpenListening: Boolean get() = b(K_WAKE_APP_OPEN, true)
     val wakeThreshold: Int get() = i(K_WAKE_THRESHOLD, 1200)
     val wakeMode: String get() = s(K_WAKE_MODE, "kws")
 

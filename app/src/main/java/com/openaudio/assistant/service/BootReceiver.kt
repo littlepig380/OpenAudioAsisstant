@@ -3,7 +3,7 @@ package com.openaudio.assistant.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import com.openaudio.assistant.core.Config
 import com.openaudio.assistant.core.hasMicPermission
 
@@ -16,8 +16,8 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         Log.i("BootReceiver", "onReceive: $action")
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (!Config.bootAutoStart) {
-            Log.i("BootReceiver", "skip: bootAutoStart off")
+        if (!Config.wakeBootListening) {
+            Log.i("BootReceiver", "skip: boot listening off")
             return
         }
         if (!hasMicPermission(ctx)) {

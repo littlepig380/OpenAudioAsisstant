@@ -93,8 +93,11 @@ class MainActivity : AppCompatActivity() {
         refreshMessages()
         // 从设置返回时刷新标题（Agent 名字可能已改）
         findViewById<TextView>(R.id.tvTitle).text = Config.agentName()
-        // 兜底：曾启用过服务但当前未运行（覆盖安装被杀、厂商拦截自启广播）→ 打开 App 自动恢复驻守
-        if (Config.b(Config.K_SERVICE_STARTED, false) && !AssistantService.isRunning()) {
+        switchWake.isChecked = Config.wakeAppOpenListening
+        // 启用了任一唤醒策略时，打开应用可恢复被系统停止的服务。
+        if ((Config.wakeAppOpenListening || Config.wakeBootListening) &&
+            !AssistantService.isRunning() &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             val intent = Intent(this, AssistantService::class.java)
                 .setAction(AssistantService.ACTION_START)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
@@ -111,7 +114,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 tvStatus.text = when (state) {
                     AssistantService.State.OFF -> getString(R.string.status_off)
-                    AssistantService.State.IDLE -> getString(R.string.status_idle)
+                    AssistantService.State.IDLE -> detail.ifBlank { getString(R.string.status_idle) }
                     AssistantService.State.LISTENING -> getString(R.string.status_listening)
                     AssistantService.State.THINKING -> getString(R.string.status_thinking)
                     AssistantService.State.SPEAKING -> getString(R.string.status_speaking)
@@ -159,7 +162,11 @@ class MainActivity : AppCompatActivity() {
                 it >= 0 && grantResults.getOrNull(it) != PackageManager.PERMISSION_GRANTED
             }
             if (micDenied) {
+                AssistantService.setWakePolicy(this, false, false)
+                switchWake.isChecked = false
                 Toast.makeText(this, "需要麦克风权限才能语音对话，请到系统设置授权", Toast.LENGTH_LONG).show()
+            } else if (permissions.contains(Manifest.permission.RECORD_AUDIO) && (Config.wakeAppOpenListening || Config.wakeBootListening)) {
+                AssistantService.setWakePolicy(this, Config.wakeBootListening, Config.wakeAppOpenListening)
             }
             // 定位权限授予后立即 GPS 定位一次
             if (LocationProvider.hasLocationPermission(this)) {
@@ -193,9 +200,14 @@ class MainActivity : AppCompatActivity() {
     // ---------------- 控件 ----------------
 
     private fun setupControls() {
-        switchWake.isChecked = Config.wakeEnabled
+        switchWake.isChecked = Config.wakeAppOpenListening
         switchWake.setOnCheckedChangeListener { _, checked ->
-            Config.putB(Config.K_WAKE_ENABLED, checked)
+            if (checked != Config.wakeAppOpenListening) {
+                AssistantService.setWakePolicy(this, Config.wakeBootListening, checked)
+                if (checked && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQ_PERMS)
+                }
+            }
         }
 
         // 开始/结束对话：会话中点击=结束本轮；待机/未运行点击=开始新会话
@@ -289,7 +301,7 @@ class MainActivity : AppCompatActivity() {
                     null
                 }
                 val reply = if (quick != null) {
-                    android.util.Log.d("MainActivity", "quick hit，跳过 LLM")
+                    com.openaudio.assistant.core.AppLog.d("MainActivity", "quick hit，跳过 LLM")
                     quick
                 } else runBlocking {
                     createLlm().chatWithSearch(Memory.buildLlmMessages(db, PROFILE_ID, text))
@@ -316,6 +328,7 @@ class MainActivity : AppCompatActivity() {
                     tts.release()
                 }
             } catch (e: Exception) {
+                com.openaudio.assistant.core.AppLog.e("MainActivity", "Text session failed", e)
                 val msg = "（出错）${e.message ?: "调用失败"}"
                 db.addMessage(PROFILE_ID, "assistant", msg)
                 runOnUiThread {

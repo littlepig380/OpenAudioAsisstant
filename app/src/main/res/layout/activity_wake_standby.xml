@@ -50,6 +50,27 @@
             android:paddingTop="14dp"
             android:paddingBottom="24dp">
 
+            <!-- ============ 唤醒策略 ============ -->
+            <LinearLayout style="@style/SettingsCard">
+                <TextView style="@style/SectionTitle" android:text="唤醒策略" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swBoot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="开机自启监听唤醒" />
+                <TextView style="@style/HelpText"
+                    android:text="开机后尝试启动驻守监听，应用在后台或息屏时也可语音唤醒；受系统后台限制。" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swWake"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="软件打开时监听唤醒" />
+                <TextView style="@style/HelpText"
+                    android:text="应用页面可见时监听；两个开关均关闭时，只能通过按钮手动开始对话。" />
+            </LinearLayout>
+
             <!-- ============ 唤醒 ============ -->
             <LinearLayout style="@style/SettingsCard">
 
@@ -85,13 +106,6 @@
                     android:paddingBottom="8dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swWake"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/wake_switch" />
 
                 <TextView style="@style/FieldLabel"
                     android:text="唤醒词模式·灵敏度阈值（0.1~0.9，越小越灵敏；默认 0.4。麦克风声音偏小、经常喊不醒时可降到 0.3，误唤醒变多则升到 0.5）" />
@@ -224,13 +238,6 @@
             <LinearLayout style="@style/SettingsCard">
 
                 <TextView style="@style/SectionTitle" android:text="待机与驻守" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swBoot"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/boot_switch" />
 
                 <TextView style="@style/HelpText"
                     android:text="ColorOS 等厂商 ROM 需把本应用加入电池优化白名单，否则息屏待机会被系统冻结、开机自启广播也会被拦截（聊天页首次进入有引导弹窗）。覆盖安装后请手动打开一次 App 恢复驻守。" />

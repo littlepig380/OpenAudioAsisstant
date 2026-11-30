@@ -5,14 +5,18 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.openaudio.assistant.App
 import com.openaudio.assistant.ClockCommand
 import com.openaudio.assistant.MainActivity
@@ -29,6 +33,7 @@ import com.openaudio.assistant.core.Voiceprint
 import com.openaudio.assistant.core.WakeConfirm
 import com.openaudio.assistant.core.WakeEngine
 import com.openaudio.assistant.core.WakeVoice
+import com.openaudio.assistant.core.WakeListeningPolicy
 import com.openaudio.assistant.core.hasMicPermission
 import com.openaudio.assistant.core.recordUtterance
 import com.openaudio.assistant.providers.AsrFactory
@@ -55,15 +60,33 @@ class AssistantService : Service() {
     private var recorder: Recorder? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var workThread: Thread? = null
-    private var running = false
+    @Volatile private var running = false
+    private val micLock = Any()
+    @Volatile private var micOpen = false
 
     @Volatile private var sessionRequested = false
     @Volatile private var stopSession = false
     @Volatile private var pauseWake = false   // 暂停待机监听（声纹录入：释放麦克风防唤醒冲突）
 
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF && !Config.wakeBootListening) {
+                stopSession = true
+                closeMicrophone()
+            }
+        }
+    }
+
     // ---------------- 生命周期 ----------------
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(this, screenReceiver,
+            IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) },
+            ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -111,7 +134,6 @@ class AssistantService : Service() {
         val pm = getSystemService(PowerManager::class.java)
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenAudio:assistant").apply {
             setReferenceCounted(false)
-            acquire()
         }
 
         val notification = buildNotification("待机中 · ${Config.wakeKeyword()}")
@@ -143,7 +165,7 @@ class AssistantService : Service() {
     private fun stopWork() {
         running = false
         stopSession = true
-        recorder?.stop()
+        closeMicrophone()
         recorder = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
@@ -156,40 +178,44 @@ class AssistantService : Service() {
 
     override fun onDestroy() {
         stopWork()
+        unregisterReceiver(screenReceiver)
         super.onDestroy()
     }
+
+    private fun openMicrophone(rec: Recorder): Boolean = synchronized(micLock) {
+        if (micOpen) return@synchronized true
+        if (!running) {
+            return@synchronized false
+        }
+        val started = try { rec.start(this) } catch (e: Exception) {
+            Log.e(TAG, "麦克风启动失败", e)
+            false
+        }
+        micOpen = started
+        if (started) wakeLock?.let { if (!it.isHeld) it.acquire() }
+        started
+    }
+
+    private fun closeMicrophone() = synchronized(micLock) {
+        recorder?.stop()
+        micOpen = false
+        wakeLock?.let { if (it.isHeld) it.release() }
+    }
+
+    private fun shouldListen(): Boolean = WakeListeningPolicy.shouldListen(
+        Config.wakeBootListening, Config.wakeAppOpenListening,
+        appVisible && getSystemService(PowerManager::class.java).isInteractive, pauseWake)
 
     // ---------------- 状态机主循环 ----------------
 
     private suspend fun workLoop() {
         val rec = Recorder()
-        if (!rec.start(this)) {
-            setState(State.ERROR, "麦克风初始化失败")
-            return
-        }
         recorder = rec
         val frame = ByteArray(rec.frameBytes)
         val samplesPerFrame = rec.frameBytes / 2
 
-        // 唤醒引擎：唤醒词模式（KWS）优先，失败回退能量触发
+        // 唤醒引擎按需创建，暂停时释放以清除旧音频状态。
         var engine: WakeEngine? = null
-        if (Config.wakeEnabled) {
-            if (Config.wakeMode == "kws") {
-                val kwsEngine = KwsWakeEngine()
-                if (kwsEngine.prepare(this, Config.wakeKeyword())) {
-                    engine = kwsEngine
-                    Log.d(TAG, "唤醒引擎: KWS，唤醒词=${Config.wakeKeyword()}")
-                } else {
-                    Log.e(TAG, "KWS 初始化失败，回退能量唤醒")
-                }
-            }
-            if (engine == null) {
-                engine = EnergyWakeEngine(Config.wakeThreshold)
-                Log.d(TAG, "唤醒引擎: 能量触发")
-            }
-        } else {
-            Log.d(TAG, "唤醒监听已关闭，仅响应主动触发")
-        }
 
         // 声纹门禁与内容确认：环形缓冲存最近约 2.8s 音频（70 帧×1280B）供命中时校验。
         // 2.8s 取代 1.9s：命中瞬间只拿尾部残句（可能仅剩「同学」二字甚至纯静音），CAM++ 嵌入不可靠
@@ -201,9 +227,25 @@ class AssistantService : Service() {
         }
 
         while (running) {
+            if (pauseWake) {
+                closeMicrophone()
+                engine?.release()
+                engine = null
+                ring.fill(0)
+                ringPos = 0
+                wakePaused = true
+                delay(200)
+                continue
+            }
+            wakePaused = false
             // 会话请求（通知/App 按钮触发）优先
             if (sessionRequested) {
                 sessionRequested = false
+                if (!openMicrophone(rec)) {
+                    setState(State.ERROR, "麦克风初始化失败")
+                    delay(1000)
+                    continue
+                }
                 try {
                     runSession(rec)
                 } catch (e: Exception) {
@@ -216,28 +258,47 @@ class AssistantService : Service() {
                 continue
             }
 
-            // 声纹录入暂停中：释放麦克风给录入向导，不读帧不喂 KWS（说唤醒词也不会唤醒）
-            if (pauseWake) {
-                if (!wakePaused) {
-                    rec.stop()
-                    wakePaused = true
-                    Log.i(TAG, "待机监听已暂停（麦克风已让出）")
+            if (!shouldListen()) {
+                closeMicrophone()
+                engine?.release()
+                engine = null
+                ring.fill(0)
+                ringPos = 0
+                val detail = if (!Config.wakeBootListening && !Config.wakeAppOpenListening) "仅手动唤醒" else "唤醒监听已暂停"
+                if (currentState() != State.IDLE || stateDetail != detail) {
+                    setState(State.IDLE, detail)
+                    updateNotification()
                 }
                 delay(200)
                 continue
             }
-            if (wakePaused) {
-                rec.start(this)
-                wakePaused = false
-                Log.i(TAG, "待机监听已恢复")
+            if (engine == null) {
+                if (Config.wakeMode == "kws") {
+                    val kwsEngine = KwsWakeEngine()
+                    if (kwsEngine.prepare(this, Config.wakeKeyword())) engine = kwsEngine
+                    else Log.e(TAG, "KWS 初始化失败，回退能量唤醒")
+                }
+                if (engine == null) engine = EnergyWakeEngine(Config.wakeThreshold)
+            }
+            // 设置或屏幕状态可能在引擎初始化期间发生变化。
+            if (!shouldListen()) continue
+            if (!openMicrophone(rec)) {
+                if (shouldListen()) setState(State.ERROR, "麦克风初始化失败")
+                delay(1000)
+                continue
+            }
+            if (currentState() != State.IDLE || stateDetail.isNotEmpty()) {
+                setState(State.IDLE)
+                updateNotification()
             }
 
             if (engine != null) {
                 if (!rec.readFrame(frame)) {
-                    delay(1000)
-                    rec.start(this)
+                    closeMicrophone()
+                    delay(200)
                     continue
                 }
+                if (!shouldListen()) continue
                 // 写入声纹环形缓冲（校验时按写入顺序重排）
                 System.arraycopy(frame, 0, ring, ringPos, frame.size)
                 ringPos += frame.size
@@ -282,6 +343,7 @@ class AssistantService : Service() {
                         Log.d(TAG, "wake content confirm ok=$ok (audio=${tail.size / 32000.0}s)")
                         if (!ok) continue
                     }
+                    if (!shouldListen()) continue
                     try {
                         runSession(rec, byWake = true)
                     } catch (e: Exception) {
@@ -297,7 +359,7 @@ class AssistantService : Service() {
             }
         }
         engine?.release()
-        rec.stop()
+        closeMicrophone()
     }
 
     /**
@@ -354,6 +416,7 @@ class AssistantService : Service() {
                 val text = try {
                     asr.transcribe(pcm)
                 } catch (e: Exception) {
+                    Log.e(TAG, "ASR failed", e)
                     speakError(errTts, "语音识别失败，${e.message ?: "网络异常"}")
                     break
                 }
@@ -379,7 +442,7 @@ class AssistantService : Service() {
                 } else try {
                     llm.chatWithSearch(Memory.buildLlmMessages(db, profileId, text))
                 } catch (e: Exception) {
-                    Log.e(TAG, "llm error: ${e.message}")
+                    Log.e(TAG, "LLM failed", e)
                     val msg = "（出错）${e.message ?: "大模型调用失败"}"
                     db.addMessage(profileId, "assistant", msg)
                     pushMessage("assistant", msg)
@@ -387,7 +450,11 @@ class AssistantService : Service() {
                     break
                 }
                 if (reply.isBlank()) {
-                    Log.d(TAG, "llm empty reply")
+                    Log.w(TAG, "llm empty reply")
+                    val msg = "抱歉，我暂时没能生成回答，请再试一次。"
+                    db.addMessage(profileId, "assistant", msg)
+                    pushMessage("assistant", msg)
+                    speakError(errTts, msg)
                     continue
                 }
                 Log.d(TAG, "llm reply: ${reply.take(100)}")
@@ -410,6 +477,7 @@ class AssistantService : Service() {
                 val finished = try {
                     tts.speak(speakText)
                 } catch (e: Exception) {
+                    Log.e(TAG, "TTS failed", e)
                     speakError(errTts, "语音合成失败，${e.message ?: "网络异常"}")
                     true
                 }
@@ -480,7 +548,11 @@ class AssistantService : Service() {
 
     private fun updateNotification() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTI_ID, buildNotification("待机中 · ${Config.wakeKeyword()}"))
+        val text = when {
+            !Config.wakeBootListening && !Config.wakeAppOpenListening -> "仅手动唤醒"
+            else -> "待机中 · ${Config.wakeKeyword()}"
+        }
+        nm.notify(NOTI_ID, buildNotification(text))
     }
 
     // ---------------- 状态广播（UI） ----------------
@@ -514,6 +586,22 @@ class AssistantService : Service() {
         private val listeners = CopyOnWriteArrayList<(State, String, String?, String?) -> Unit>()
 
         fun isRunning(): Boolean = state != State.OFF
+
+        /** 更新两种监听策略；启用时启动服务，关闭时由工作线程释放待机麦克风。 */
+        @Volatile private var appVisible: Boolean = false
+
+        fun setWakePolicy(context: Context, bootListening: Boolean, appOpen: Boolean) {
+            Config.putB(Config.K_WAKE_BOOT, bootListening)
+            Config.putB(Config.K_WAKE_APP_OPEN, appOpen)
+            Config.putB(Config.K_WAKE_ENABLED, bootListening || appOpen)
+            if ((bootListening || appOpen) && hasMicPermission(context)) {
+                val intent = Intent(context, AssistantService::class.java).setAction(ACTION_START)
+                ContextCompat.startForegroundService(context, intent)
+            }
+        }
+
+        @JvmStatic
+        fun updateAppVisibility(visible: Boolean) { appVisible = visible }
 
         fun currentState(): State = state
 

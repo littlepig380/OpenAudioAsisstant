@@ -73,7 +73,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.subWake).text = buildString {
             append("唤醒词：").append(Config.wakeKeyword())
             append(" · ").append(if (Config.wakeMode == "kws") "唤醒词模式" else "声音触发")
-            append(" · ").append(if (Config.wakeEnabled) "监听中" else "已停用")
+            append(" · ").append(if (Config.wakeBootListening || Config.wakeAppOpenListening) "语音唤醒已启用" else "仅手动唤醒")
         }
 
         val n = Db.get(this).listMemories(PROFILE).size

@@ -93,8 +93,15 @@ class WakeStandbyActivity : BaseSettingsActivity() {
 
         // ---- 待机监听 / 灵敏度 / 开机自启 ----
         findViewById<MaterialSwitch>(R.id.swWake).apply {
-            isChecked = Config.wakeEnabled
-            setOnCheckedChangeListener { _, c -> Config.putB(Config.K_WAKE_ENABLED, c) }
+            isChecked = Config.wakeAppOpenListening
+            setOnCheckedChangeListener { button, c ->
+                if (c && !com.openaudio.assistant.core.hasMicPermission(this@WakeStandbyActivity)) {
+                    Toast.makeText(this@WakeStandbyActivity, "请先在系统设置中授予麦克风权限", Toast.LENGTH_LONG).show()
+                    button.isChecked = false
+                } else {
+                    AssistantService.setWakePolicy(this@WakeStandbyActivity, Config.wakeBootListening, c)
+                }
+            }
         }
         findViewById<EditText>(R.id.etThreshold).apply {
             setText(if (Config.wakeThreshold != 0) Config.wakeThreshold.toString() else "1200")
@@ -108,8 +115,15 @@ class WakeStandbyActivity : BaseSettingsActivity() {
             setOnCheckedChangeListener { _, c -> Config.putB(Config.K_WAKE_CONFIRM, c) }
         }
         findViewById<MaterialSwitch>(R.id.swBoot).apply {
-            isChecked = Config.bootAutoStart
-            setOnCheckedChangeListener { _, c -> Config.putB(Config.K_BOOT_AUTO, c) }
+            isChecked = Config.wakeBootListening
+            setOnCheckedChangeListener { button, c ->
+                if (c && !com.openaudio.assistant.core.hasMicPermission(this@WakeStandbyActivity)) {
+                    Toast.makeText(this@WakeStandbyActivity, "请先在系统设置中授予麦克风权限", Toast.LENGTH_LONG).show()
+                    button.isChecked = false
+                } else {
+                    AssistantService.setWakePolicy(this@WakeStandbyActivity, c, Config.wakeAppOpenListening)
+                }
+            }
         }
 
         // ---- 唤醒应答：间隔 + 语音勾选 ----

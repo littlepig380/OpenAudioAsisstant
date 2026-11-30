@@ -185,11 +185,11 @@
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchWake"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="10dp"
                 android:text="@string/label_listen_switch"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
