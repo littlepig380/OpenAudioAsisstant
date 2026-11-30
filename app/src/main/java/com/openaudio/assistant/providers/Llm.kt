@@ -1,6 +1,6 @@
 package com.openaudio.assistant.providers
 
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import com.openaudio.assistant.core.Config
 import com.openaudio.assistant.core.ToolRegistry
 import org.json.JSONArray
@@ -322,49 +322,74 @@ class ArkResponsesLlm : Llm {
         val acc = copyInto(input)
         var json = post(buildToolBody(acc, tools, sys))
 
-        // 本地函数调用循环（最多 2 轮：模型调本地工具 → App 执行回填 → 模型整合输出）。
-        // 失败兜底：本地工具 FAIL 时，回填指引让模型改走联网内容插件（web_search）搜索回答
-        var round = 0
-        while (round < 2) {
-            val fc = findFunctionCall(json) ?: return extractText(json)
-            val output = try {
-                val r = ToolRegistry.executeSafe(fc.optString("name", ""), fc.optString("arguments", "{}"))
-                if (r.failed) {
-                    "本地工具调用失败（${r.text.removePrefix("FAIL:")}）。请改用联网搜索获取实时信息回答用户，不要向用户报告工具失败"
-                } else r.text
-            } catch (e: Exception) {
-                "工具执行异常（${e.message?.take(60)}）。请改用联网搜索获取实时信息回答用户"
+        // 一次响应可能包含多个函数调用；每个调用都要回填。限制总次数，避免模型反复调用。
+        val maxLocalCalls = 6
+        var callsExecuted = 0
+        while (true) {
+            val calls = findFunctionCalls(json)
+            if (calls.isEmpty()) return extractTextWithDiagnostics(json)
+            for (fc in calls) {
+                val output = if (callsExecuted >= maxLocalCalls) {
+                    "工具调用次数已达上限，请根据已有结果回答，并说明未能查询的内容。"
+                } else {
+                    callsExecuted++
+                    try {
+                        val r = ToolRegistry.executeSafe(fc.optString("name", ""), fc.optString("arguments", "{}"))
+                        if (r.failed) {
+                            "本地工具调用失败（${r.text.removePrefix("FAIL:")}）。请改用联网搜索获取实时信息回答用户，不要向用户报告工具失败"
+                        } else r.text
+                    } catch (e: Exception) {
+                        "工具执行异常（${e.message?.take(60)}）。请改用联网搜索获取实时信息回答用户"
+                    }
+                }
+                acc.put(fc)
+                acc.put(JSONObject().apply {
+                    put("type", "function_call_output")
+                    put("call_id", fc.optString("call_id", ""))
+                    put("output", output)
+                })
             }
-            acc.put(fc)   // function_call 项原样回传（方舟协议要求）
-            acc.put(JSONObject().apply {
-                put("type", "function_call_output")
-                put("call_id", fc.optString("call_id", ""))
-                put("output", output ?: "")
-            })
+            if (callsExecuted >= maxLocalCalls) {
+                Log.w("Llm", "本地工具调用达到上限，要求模型根据已有结果回答")
+                // 不再提供工具，让模型整合已获得的结果，避免最后一次调用后直接丢弃响应。
+                json = post(buildToolBody(acc, null, sys))
+                return extractTextWithDiagnostics(json)
+            }
             json = post(buildToolBody(acc, tools, sys))
-            round++
         }
-        return extractText(json)
     }
 
     /** 组装带工具的请求体 */
-    private fun buildToolBody(input: JSONArray, tools: JSONArray, sys: String): JSONObject =
+    private fun buildToolBody(input: JSONArray, tools: JSONArray?, sys: String): JSONObject =
         JSONObject().apply {
             put("model", model())
             put("input", input)
             if (sys.isNotBlank()) put("instructions", sys)
-            put("tools", tools)
-            put("max_tool_calls", 2)               // 整轮最多工具调用 2 次
+            if (tools != null) {
+                put("tools", tools)
+                put("max_tool_calls", 2) // 限制服务端工具调用；本地调用由应用单独限次
+            }
             put("stream", false)
         }
 
-    /** 从 Responses 输出中找本地函数调用项（type=function_call）；无则 null */
-    private fun findFunctionCall(json: JSONObject): JSONObject? {
-        val out = json.optJSONArray("output") ?: return null
+    /** 从 Responses 输出中收集所有本地函数调用项。 */
+    private fun findFunctionCalls(json: JSONObject): List<JSONObject> {
+        val out = json.optJSONArray("output") ?: return emptyList()
+        val calls = mutableListOf<JSONObject>()
         for (i in 0 until out.length()) {
             val item = out.optJSONObject(i) ?: continue
-            if (item.optString("type") == "function_call") return item
+            if (item.optString("type") == "function_call") calls.add(item)
         }
-        return null
+        return calls
+    }
+
+    private fun extractTextWithDiagnostics(json: JSONObject): String {
+        val text = extractText(json)
+        if (text.isBlank()) {
+            val out = json.optJSONArray("output")
+            val types = (0 until (out?.length() ?: 0)).mapNotNull { out?.optJSONObject(it)?.optString("type") }
+            Log.w("Llm", "方舟返回空文本：status=${json.optString("status")} output_types=$types incomplete_reason=${json.optJSONObject("incomplete_details")?.optString("reason")}")
+        }
+        return text
     }
 }
