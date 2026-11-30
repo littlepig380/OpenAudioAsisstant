@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.openaudio.assistant.core.Config
+import com.openaudio.assistant.core.AppLog
 import com.openaudio.assistant.core.Db
 
 /**
@@ -18,6 +19,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.init(this)
         Config.init(this)
         Db.get(this).warmUp()
 

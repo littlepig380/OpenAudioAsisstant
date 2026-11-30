@@ -1,6 +1,6 @@
 package com.openaudio.assistant.providers
 
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import com.openaudio.assistant.core.Config
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine

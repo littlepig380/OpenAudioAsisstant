@@ -1,6 +1,6 @@
 package com.openaudio.assistant.core
 
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import java.util.Calendar
 import java.util.GregorianCalendar
 import java.text.SimpleDateFormat

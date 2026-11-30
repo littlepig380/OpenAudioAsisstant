@@ -1,7 +1,7 @@
 package com.openaudio.assistant.core
 
 import android.content.Context
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import com.openaudio.assistant.providers.AsrFactory
 import kotlinx.coroutines.withTimeoutOrNull
 

@@ -1,6 +1,6 @@
 package com.openaudio.assistant.core
 
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 import com.openaudio.assistant.providers.Http
 import org.json.JSONObject
 

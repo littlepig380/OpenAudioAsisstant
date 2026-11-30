@@ -2,7 +2,7 @@ package com.openaudio.assistant
 
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.openaudio.assistant.core.AppLog as Log
 
 /**
  * 时钟模式语音/文字指令：

@@ -483,7 +483,7 @@ class ClockActivity : AppCompatActivity() {
         tvHint.text = when (state) {
             AssistantService.State.OFF -> "语音助手未运行，唤醒不生效"
             AssistantService.State.ERROR -> "服务异常，请回聊天页查看"
-            else -> "喊「${Config.wakeKeyword()}」唤醒我"
+            else -> if (!Config.wakeBootListening && !Config.wakeAppOpenListening) "语音唤醒已关闭，可在设置中开启" else "喊「${Config.wakeKeyword()}」唤醒我"
         }
     }
 
