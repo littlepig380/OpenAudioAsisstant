@@ -7,7 +7,7 @@ import org.json.JSONObject
 object CloudConfigBackup {
     const val MAX_BYTES = 2 * 1024 * 1024
     private const val FORMAT = "openaudio-cloud-config"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private val llmProviders = setOf(Config.LLM_OPENAI, Config.LLM_ARK)
     private val efforts = setOf("", "none", "minimal", "low", "medium", "high", "xhigh")
     private val providers = mapOf(
@@ -30,15 +30,20 @@ object CloudConfigBackup {
             }
             return JSONObject().put("activeId", group.activeId).put("profiles", array)
         }
+        val quick = requireNotNull(cloud.quick) { "缺少快速回答配置" }
         return JSONObject().put("format", FORMAT).put("version", VERSION)
             .put("llm", JSONObject().put("activeId", cloud.llmActiveId).put("profiles", llm))
             .put("asr", services(cloud.asr)).put("tts", services(cloud.tts))
-            .put("search", services(cloud.search)).toString(2)
+            .put("search", services(cloud.search))
+            .put("quick", JSONObject().put("enabled", quick.enabled).put("weatherProvider", quick.weatherProvider)
+                .put("weatherKey", quick.weatherKey).put("weatherHost", quick.weatherHost).put("weatherCity", quick.weatherCity))
+            .toString(2)
     }
 
     fun decode(text: String): Config.CloudProfiles {
         val root = JSONObject(text)
-        require(root.optString("format") == FORMAT && root.optInt("version", -1) == VERSION) { "文件格式或版本不受支持" }
+        val version = root.optInt("version", -1)
+        require(root.optString("format") == FORMAT && version in 1..VERSION) { "文件格式或版本不受支持" }
         fun str(obj: JSONObject, key: String): String {
             val value = obj.get(key)
             require(value is String && value.length <= 16384) { "配置字段无效" }
@@ -80,6 +85,14 @@ object CloudConfigBackup {
                 str(obj, "key"), str(obj, "model"), obj.getBoolean("arkSearch"), effort)
         }
         validIds(llm.map { it.id }, active)
-        return Config.CloudProfiles(llm, active, services("asr"), services("tts"), services("search"))
+        val quick = if (version >= 2) {
+            val obj = root.getJSONObject("quick")
+            require(obj.get("enabled") is Boolean) { "快速回答开关无效" }
+            val provider = str(obj, "weatherProvider")
+            require(provider == "openmeteo" || provider == "qweather") { "天气数据源不受支持" }
+            Config.QuickSettings(obj.getBoolean("enabled"), provider, str(obj, "weatherKey"),
+                str(obj, "weatherHost"), str(obj, "weatherCity"))
+        } else null
+        return Config.CloudProfiles(llm, active, services("asr"), services("tts"), services("search"), quick)
     }
 }

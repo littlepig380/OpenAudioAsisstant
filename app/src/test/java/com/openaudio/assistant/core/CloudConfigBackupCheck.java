@@ -34,10 +34,21 @@ public final class CloudConfigBackupCheck {
             new Config.LlmProfile("a", "模型一", "openai", "https://example.com/v1", "fake-key-1", "model-a", true, "high"),
             new Config.LlmProfile("b", "模型二", "ark", "", "fake-key-2", "model-b", false, ""));
         Config.CloudProfiles original = new Config.CloudProfiles(llms, "b", group("asr", "openai"),
-            group("tts", "volcano"), group("search", "deepseek"));
+            group("tts", "volcano"), group("search", "deepseek"),
+            new Config.QuickSettings(false, "qweather", "fake-weather-key", "example.weather", "广州"));
         String encoded = CloudConfigBackup.INSTANCE.encode(original);
         Config.CloudProfiles decoded = CloudConfigBackup.INSTANCE.decode(encoded);
         if (!original.equals(decoded)) throw new AssertionError("Round trip lost configuration");
+        JSONObject legacy = new JSONObject(encoded).put("version", 1);
+        legacy.remove("quick");
+        if (CloudConfigBackup.INSTANCE.decode(legacy.toString()).getQuick() != null)
+            throw new AssertionError("Old backup must preserve existing quick settings");
+        JSONObject badQuick = new JSONObject(encoded);
+        badQuick.getJSONObject("quick").put("weatherProvider", "unknown");
+        rejects(badQuick);
+        JSONObject missingQuick = new JSONObject(encoded);
+        missingQuick.remove("quick");
+        rejects(missingQuick);
         JSONObject badVersion = new JSONObject(encoded).put("version", 99);
         rejects(badVersion);
         JSONObject badActive = new JSONObject(encoded);

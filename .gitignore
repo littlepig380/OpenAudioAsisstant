@@ -10,3 +10,4 @@ build/
 .kotlin/
 Thumbs.db
 .temp/
+/openaudio-cloud-config*.json

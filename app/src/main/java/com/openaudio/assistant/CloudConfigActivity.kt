@@ -141,6 +141,16 @@ class CloudConfigActivity : BaseSettingsActivity() {
         setupTopBar(getString(R.string.cloud_config_title))
         ThemeEngine.apply(this)   // 主题强调色 + 屏幕方向（仅本应用）
 
+        findViewById<MaterialSwitch>(R.id.swQuick).isChecked = Config.quickEnabled()
+        findViewById<Spinner>(R.id.spWeatherProvider).apply {
+            adapter = ArrayAdapter(this@CloudConfigActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Open-Meteo（默认 · 免注册免 Key）", "和风天气（国内精度 · 需配 Key）"))
+            setSelection(if (Config.s(Config.K_WEATHER_PROVIDER) == "qweather") 1 else 0)
+        }
+        bindText(R.id.etQuickWeatherKey, Config.K_QUICK_WEATHER_KEY)
+        bindText(R.id.etQuickWeatherHost, Config.K_QUICK_WEATHER_HOST)
+        bindText(R.id.etQuickWeatherCity, Config.K_QUICK_WEATHER_CITY)
+
         // ---- ASR ----
         spAsr = findViewById(R.id.spAsr)
         spAsr.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, asrOptions)
@@ -225,7 +235,7 @@ class CloudConfigActivity : BaseSettingsActivity() {
             R.id.etLlmKey,
             R.id.etTtsDsKey, R.id.etTtsVolKey,
             R.id.etBochaKey, R.id.etTavilyKey, R.id.etBaiduKey,
-            R.id.etVolcanoKey, R.id.etGoogleKey, R.id.etBraveKey, R.id.etSearchDeepSeekKey
+            R.id.etVolcanoKey, R.id.etGoogleKey, R.id.etBraveKey, R.id.etSearchDeepSeekKey, R.id.etQuickWeatherKey
         ).forEach { bindEye(findViewById(it)) }
 
         findViewById<Button>(R.id.btnSave).setOnClickListener { save() }
@@ -242,12 +252,21 @@ class CloudConfigActivity : BaseSettingsActivity() {
     private fun currentCloudProfiles(): Config.CloudProfiles {
         captureLlmProfile()
         return Config.CloudProfiles(llmProfiles.toList(), llmProfiles[llmIndex].id,
-            asrProfiles.snapshot(), ttsProfiles.snapshot(), searchProfiles.snapshot())
+            asrProfiles.snapshot(), ttsProfiles.snapshot(), searchProfiles.snapshot(), currentQuickSettings())
     }
+
+    private fun currentQuickSettings(): Config.QuickSettings = Config.QuickSettings(
+        findViewById<MaterialSwitch>(R.id.swQuick).isChecked,
+        if (findViewById<Spinner>(R.id.spWeatherProvider).selectedItemPosition == 1) "qweather" else "openmeteo",
+        findViewById<EditText>(R.id.etQuickWeatherKey).text.toString().trim(),
+        findViewById<EditText>(R.id.etQuickWeatherHost).text.toString().trim(),
+        findViewById<EditText>(R.id.etQuickWeatherCity).text.toString().trim())
 
     private fun confirmImport(cloud: Config.CloudProfiles) {
         AlertDialog.Builder(this).setTitle("导入云端配置")
-            .setMessage("文件包含语音识别 ${cloud.asr.profiles.size}、大模型 ${cloud.llm.size}、语音合成 ${cloud.tts.profiles.size}、搜索 ${cloud.search.profiles.size} 个服务。导入将替换本机这些模块的已保存配置和当前未保存的修改。")
+            .setMessage("文件包含语音识别 ${cloud.asr.profiles.size}、大模型 ${cloud.llm.size}、语音合成 ${cloud.tts.profiles.size}、搜索 ${cloud.search.profiles.size} 个服务。" +
+                if (cloud.quick != null) "导入将替换这些模块和快速回答的已保存配置及未保存的修改。" else
+                    "这是旧版文件，不含快速回答；导入将替换上述模块，并保留本机已保存的快速回答配置，未保存的修改会丢失。")
             .setNegativeButton("取消", null).setPositiveButton("导入并替换") { _, _ ->
                 try {
                     if (Config.saveCloudProfiles(cloud)) {
@@ -485,14 +504,10 @@ class CloudConfigActivity : BaseSettingsActivity() {
 
     private fun save() {
         if (!llmDataReadable) return
-        captureLlmProfile()
-        Config.saveLlmProfiles(llmProfiles, llmProfiles[llmIndex].id)
-        asrProfiles.save()
-        ttsProfiles.save()
-        searchProfiles.save()
-
-        Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
-        finish()
+        if (Config.saveCloudProfiles(currentCloudProfiles())) {
+            Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
+            finish()
+        } else Toast.makeText(this, "配置写入磁盘失败，请检查存储空间后重试", Toast.LENGTH_LONG).show()
     }
 
     override fun onResume() {
