@@ -24,7 +24,7 @@ OpenAudio Assistant 是一个 Android 中文语音助手，面向手机长期驻
 | Android SDK | compileSdk 37、Build Tools 36.0.0 |
 | 设备权限 | 语音对话需麦克风；定位、通知等按功能和系统版本授权 |
 
-仓库未提供 Gradle Wrapper；Windows 脚本会依次查找项目内 `.temp/gradle-dist/gradle-9.9.2`、上级工作区相同路径和 PATH 中的 Gradle。`gradle.properties` 中的 `org.gradle.java.home` 指向 Windows 默认 Android Studio JBR 路径；其他机器或系统需改为本机有效的 JDK 路径，或移除该设置并配置 `JAVA_HOME`。Android SDK 路径可通过 Android Studio 或本地 `local.properties` 设置。
+仓库未提供 Gradle Wrapper；Windows 脚本会依次查找项目内 `.temp/gradle-dist/gradle-9.9.2`、上级工作区相同路径和 PATH 中的 Gradle。构建需要 JDK 17 或更高版本：请配置 `JAVA_HOME`，或在 `gradle.properties` 中自行添加本机的 `org.gradle.java.home`。Android SDK 路径可通过 Android Studio 或本地 `local.properties` 设置。
 
 ## 构建与安装
 
@@ -45,7 +45,15 @@ powershell -ExecutionPolicy Bypass -File .\build_install.ps1 -Clean
 
 `local.properties` 是本机配置，`sdk.dir` 必须指向当前电脑实际安装的 Android SDK，例如 `sdk.dir=C:/Users/<用户名>/AppData/Local/Android/Sdk`。可在 Android Studio 的 SDK Manager 查看路径。连接手机后用 `adb devices -l` 确认设备状态为 `device`；如显示 `unauthorized`，请在手机上确认 USB 调试授权。
 
-debug 和 release 构建当前共用仓库中的 `openaudio-signing.jks`，签名配置和口令位于 `app/build.gradle.kts`，用于跨机器覆盖安装。该密钥库已随仓库分发，不能作为可信的生产发布密钥；正式发布应使用独立、妥善保管的签名密钥，并考虑更换签名后无法直接覆盖旧包。
+debug 构建默认使用 Android 调试签名；release 构建默认输出未签名 APK，两者均可直接编译。如需跨机器保持同一签名（覆盖安装），请自行准备密钥库 `openaudio-signing.jks` 放在项目根目录，并在本机 `local.properties` 中配置口令：
+
+```properties
+openaudio.storePassword=你的密钥库口令
+openaudio.keyAlias=openaudio
+openaudio.keyPassword=你的密钥口令
+```
+
+满足条件时 `app/build.gradle.kts` 会自动启用该签名。`openaudio-signing.jks` 已被 `.gitignore` 忽略，不应提交到仓库；正式发布应使用独立、妥善保管的签名密钥，并注意更换签名后无法直接覆盖旧安装包。
 
 ## 首次使用
 
@@ -138,7 +146,7 @@ OpenAudioAsistant/
 │       └── res/                    # 布局、图标、主题与网络安全配置
 ├── build_install.ps1               # Windows 编译与安装脚本
 ├── build.gradle.kts、settings.gradle.kts、gradle.properties
-└── openaudio-signing.jks           # 当前共享签名密钥库
+└── local.properties                # 本机 SDK 与签名配置（不入库）
 ```
 
 主要调用链为 `AssistantService` → `Recorder`/唤醒引擎 → `AsrProvider` → `QuickAnswer` 或 `Llm`/`ToolRegistry` → `TtsProvider`。模型提供方及搜索封装在 `providers/`，工具实现通过 `LlmTool` 注册；新增工具时需要实现两种 LLM 协议的工具定义和执行逻辑，并加入 `ToolRegistry`。
@@ -149,7 +157,7 @@ OpenAudioAsistant/
 | --- | --- |
 | 无法构建 | 检查 Gradle 和 JDK 路径、SDK 37 与 Build Tools 36.0.0 是否安装，以及依赖仓库网络是否可用。 |
 | 提示 SDK location not found | 检查 `local.properties` 的 `sdk.dir` 是否为当前电脑的 Android SDK 路径。 |
-| 安装报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 手机已有同包名但签名不同的应用。使用旧版签名重新构建；或先备份所需数据，再卸载旧版并安装。卸载会删除应用本地数据。 |
+| 安装报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 手机已有同包名但签名不同的应用。使用同一密钥库按上文配置统一签名后重新构建；或先备份所需数据，再卸载旧版并安装。卸载会删除应用本地数据。 |
 | 唤醒无反应 | 检查麦克风权限、待机监听、通知和系统后台限制；确认唤醒词可转换为拼音，以及是否启用了声纹或内容确认。 |
 | 任意声音都能唤醒 | 检查是否选择了声音触发，或日志显示 KWS 初始化失败后回退了能量触发；检查 `assets/kws` 模型及词表是否完整。 |
 | 能唤醒但无法对话 | 检查 ASR/LLM 的 Key、模型、端点、网络和服务权限；检查 TTS 设置或系统 TTS 引擎。 |

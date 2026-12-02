@@ -43,8 +43,13 @@ if (-not $gradle) { Die "[X] 未找到 Gradle（项目 .temp、工作区 .temp�
 Write-Host ("Gradle    : " + $gradle)
 
 # ---- 2. Java 定位（JBR 优先，避开 PATH 上的 JDK 8 坑）----
-$jbr = 'C:\Program Files\Android\Android Studio\jbr'
-if (Test-Path -LiteralPath $jbr) {
+$jbrCandidates = @(
+    'C:\Program Files\Android\Android Studio\jbr',
+    (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jbr'),
+    (Join-Path $env:LOCALAPPDATA 'Android\Android Studio\jbr')
+)
+$jbr = $jbrCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if ($jbr) {
     $env:JAVA_HOME = $jbr
 } elseif (-not $env:JAVA_HOME) {
     $c = Get-Command java -ErrorAction SilentlyContinue

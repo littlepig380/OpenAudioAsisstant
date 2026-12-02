@@ -1,29 +1,47 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// 可选的本机签名：将 openaudio-signing.jks 放在项目根目录，并在 local.properties
+//（已被 .gitignore 忽略）中配置以下键；未配置时 debug 使用 Android 默认调试签名，
+// release 输出未签名 APK，均可正常编译：
+//   openaudio.storePassword=...
+//   openaudio.keyAlias=openaudio
+//   openaudio.keyPassword=...（缺省同 storePassword）
+val localProperties = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val signingKeystore = rootProject.file("openaudio-signing.jks")
+val signingStorePassword = localProperties.getProperty("openaudio.storePassword")
+val hasUnifiedSigning = signingKeystore.exists() && !signingStorePassword.isNullOrBlank()
 
 android {
     namespace = "com.openaudio.assistant"
     compileSdk = 37
     buildToolsVersion = "36.0.0"
 
-    // 项目统一签名：无论哪台电脑编译，产物签名一致，跨机器可覆盖升级（keystore 随仓库提交）
+    // 统一签名仅在提供本机密钥库和口令时启用
     signingConfigs {
-        create("unified") {
-            storeFile = rootProject.file("openaudio-signing.jks")
-            storePassword = "REDACTED"
-            keyAlias = "openaudio"
-            keyPassword = "REDACTED"
+        if (hasUnifiedSigning) {
+            create("unified") {
+                storeFile = signingKeystore
+                storePassword = signingStorePassword
+                keyAlias = localProperties.getProperty("openaudio.keyAlias") ?: "openaudio"
+                keyPassword = localProperties.getProperty("openaudio.keyPassword") ?: signingStorePassword
+            }
         }
     }
 
     defaultConfig {
         applicationId = "com.openaudio.assistant"
-        minSdk = 28          // realme 1 = Android 9 (API 28)
+        minSdk = 28          // Android 9 (API 28)
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
-        // 只打 arm64-v8a，减小体积（realme 1 为 arm64 设备）
+        // 仅打包 arm64-v8a，减小体积
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -31,11 +49,11 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("unified")
+            if (hasUnifiedSigning) signingConfig = signingConfigs.getByName("unified")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("unified")
+            if (hasUnifiedSigning) signingConfig = signingConfigs.getByName("unified")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
