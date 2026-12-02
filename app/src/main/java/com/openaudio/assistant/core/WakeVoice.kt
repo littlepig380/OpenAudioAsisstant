@@ -103,6 +103,7 @@ object WakeVoice {
         if (tts is SystemTts) {
             return try {
                 Log.d(TAG, "系统 TTS 直接播报唤醒应答 [$key]「$shaped」")
+                Log.d(TAG, "wake playback requested source=system")
                 tts.speak(shaped)
             } catch (e: Exception) {
                 Log.e(TAG, "系统 TTS 播报失败：${e.message}")
@@ -135,6 +136,7 @@ object WakeVoice {
         }
         if (pcm.isEmpty()) return false
         Log.d(TAG, "播放唤醒应答 [$key]「$phrase」 cache=${f.length()}B")
+        Log.d(TAG, "wake playback requested source=cache")
         return AudioPlayer.playBlocking(pcm, SAMPLE_RATE)
     }
 

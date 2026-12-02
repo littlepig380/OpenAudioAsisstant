@@ -33,7 +33,7 @@ import com.openaudio.assistant.service.AssistantService
 /**
  * 唤醒与待机：
  *  - 唤醒方式（KWS 唤醒词 / 能量触发）、Agent 名字、唤醒词（拼音实时预览）
- *  - KWS 命中阈值可调（0.1~0.9，越小越灵敏；默认 0.4）
+ *  - KWS 命中阈值可调（0.1~0.9，越小越灵敏；默认 0.3）
  *  - 待机监听开关、开机自启
  *  - 声纹门禁（多档案）：添加（名字+三步引导录入）/删除，开启后仅已录入者可唤醒
  * 保存后自动重启服务，新唤醒词与灵敏度立即生效。
@@ -107,7 +107,7 @@ class WakeStandbyActivity : BaseSettingsActivity() {
             setText(if (Config.wakeThreshold != 0) Config.wakeThreshold.toString() else "1200")
         }
         findViewById<EditText>(R.id.etKwsThreshold).apply {
-            setText(Config.s(Config.K_WAKE_KWS_THRESHOLD, "0.4"))
+            setText(Config.s(Config.K_WAKE_KWS_THRESHOLD, "0.3"))
         }
         // 误唤醒防护·内容确认：即时生效（服务每次命中时实时读配置，无需重启）
         findViewById<MaterialSwitch>(R.id.swWakeConfirm).apply {
@@ -605,11 +605,11 @@ class WakeStandbyActivity : BaseSettingsActivity() {
             Config.putI(Config.K_WAKE_THRESHOLD, if (it <= 0) 1200 else it)
         }
 
-        // KWS 模式：命中阈值（0.1~0.9，非法输入回退 0.4）
+        // KWS 模式：命中阈值（0.1~0.9，非法输入回退 0.3）
         val kws = findViewById<EditText>(R.id.etKwsThreshold).text.toString().toFloatOrNull()
         Config.putS(
             Config.K_WAKE_KWS_THRESHOLD,
-            if (kws == null) "0.4" else String.format("%.2f", kws.coerceIn(0.1f, 0.9f))
+            if (kws == null || !kws.isFinite()) "0.3" else String.format(java.util.Locale.US, "%.2f", kws.coerceIn(0.1f, 0.9f))
         )
 
         // 唤醒应答间隔（100~3000，非法回退 500）

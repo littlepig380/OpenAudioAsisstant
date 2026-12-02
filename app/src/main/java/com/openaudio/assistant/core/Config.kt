@@ -181,8 +181,15 @@ object Config {
     }
 
     data class ServiceProfiles(val profiles: List<ServiceProfile>, val activeId: String)
+    data class QuickSettings(val enabled: Boolean, val weatherProvider: String, val weatherKey: String,
+                             val weatherHost: String, val weatherCity: String)
     data class CloudProfiles(val llm: List<LlmProfile>, val llmActiveId: String,
-                             val asr: ServiceProfiles, val tts: ServiceProfiles, val search: ServiceProfiles)
+                             val asr: ServiceProfiles, val tts: ServiceProfiles, val search: ServiceProfiles,
+                             val quick: QuickSettings? = null)
+
+    fun quickSettings(): QuickSettings = QuickSettings(quickEnabled(),
+        s(K_WEATHER_PROVIDER, "openmeteo").ifBlank { "openmeteo" }, s(K_QUICK_WEATHER_KEY),
+        s(K_QUICK_WEATHER_HOST), s(K_QUICK_WEATHER_CITY))
 
     /** 所有云端配置一次写入，避免导入时只恢复部分模块。 */
     fun saveCloudProfiles(cloud: CloudProfiles): Boolean {
@@ -191,6 +198,11 @@ object Config {
         writeServiceProfiles(edit, "asr", cloud.asr.profiles, cloud.asr.activeId)
         writeServiceProfiles(edit, "tts", cloud.tts.profiles, cloud.tts.activeId)
         writeServiceProfiles(edit, "search", cloud.search.profiles, cloud.search.activeId)
+        cloud.quick?.let { quick ->
+            edit.putBoolean(K_QUICK_ENABLED, quick.enabled).putString(K_WEATHER_PROVIDER, quick.weatherProvider)
+                .putString(K_QUICK_WEATHER_KEY, quick.weatherKey).putString(K_QUICK_WEATHER_HOST, quick.weatherHost)
+                .putString(K_QUICK_WEATHER_CITY, quick.weatherCity)
+        }
         return edit.commit()
     }
 
@@ -215,7 +227,8 @@ object Config {
     const val K_WAKE_BOOT = "wake.policy.boot"
     const val K_WAKE_APP_OPEN = "wake.policy.app_open"
     const val K_WAKE_THRESHOLD = "wake.threshold"
-    const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.4）
+    const val K_WAKE_KWS_THRESHOLD = "wake.kws_threshold"   // KWS 命中阈值（0.1~0.9，越小越灵敏；默认 0.3）
+    private const val K_WAKE_SENSITIVITY_MIGRATED = "wake.sensitivity.v2"
     const val K_WAKE_REPLY_DELAY = "wake.reply_delay_ms"     // 唤醒命中 → 语音应答间隔（ms，默认 500）
     const val K_WAKE_PHRASES = "wake.phrases"                // 启用的应答语音下标 CSV（默认全部）
     const val K_WAKE_CUSTOM_PHRASES = "wake.custom_phrases"   // 自定义应答语 JSON [{"t":..,"on":..}]
@@ -263,6 +276,14 @@ object Config {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("openaudio_config", Context.MODE_PRIVATE)
+        // 旧版设置页保存过默认值 0.4；仅将该旧默认值迁移到新默认值，保留其他自定义值。
+        if (!prefs.getBoolean(K_WAKE_SENSITIVITY_MIGRATED, false)) {
+            val edit = prefs.edit().putBoolean(K_WAKE_SENSITIVITY_MIGRATED, true)
+            if (prefs.getString(K_WAKE_KWS_THRESHOLD, null)?.toFloatOrNull() == 0.4f) {
+                edit.putString(K_WAKE_KWS_THRESHOLD, "0.30")
+            }
+            edit.apply()
+        }
         // 将旧版“总开关 + 息屏开关”迁移为“开机自启监听 + 软件打开时监听”。
         if (!prefs.contains(K_WAKE_BOOT) && !prefs.contains(K_WAKE_APP_OPEN)) {
             val oldEnabled = prefs.getBoolean(K_WAKE_ENABLED, true)
@@ -304,9 +325,9 @@ object Config {
     val wakeThreshold: Int get() = i(K_WAKE_THRESHOLD, 1200)
     val wakeMode: String get() = s(K_WAKE_MODE, "kws")
 
-    /** KWS 命中阈值：越小越灵敏（0.1~0.9）。默认 0.4 当前调优平衡点；配置异常时回退默认 */
+    /** KWS 命中阈值：越小越灵敏（0.1~0.9）。 */
     fun kwsThreshold(): Float {
-        val v = s(K_WAKE_KWS_THRESHOLD, "0.4").toFloatOrNull() ?: 0.4f
+        val v = s(K_WAKE_KWS_THRESHOLD, "0.3").toFloatOrNull()?.takeIf { it.isFinite() } ?: 0.3f
         return v.coerceIn(0.1f, 0.9f)
     }
 

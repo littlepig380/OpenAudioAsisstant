@@ -108,11 +108,11 @@
                     android:textSize="12sp" />
 
                 <TextView style="@style/FieldLabel"
-                    android:text="唤醒词模式·灵敏度阈值（0.1~0.9，越小越灵敏；默认 0.4。麦克风声音偏小、经常喊不醒时可降到 0.3，误唤醒变多则升到 0.5）" />
+                    android:text="唤醒词模式·灵敏度阈值（0.1~0.9，越小越灵敏；默认 0.3。若误唤醒较多可调高至 0.4 或 0.5）" />
                 <EditText
                     android:id="@+id/etKwsThreshold"
                     style="@style/FieldInput"
-                    android:hint="0.4"
+                    android:hint="0.3"
                     android:inputType="numberDecimal" />
 
                 <TextView style="@style/HelpText"

@@ -14,6 +14,7 @@ import android.media.ToneGenerator
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import com.openaudio.assistant.core.AppLog as Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -42,6 +43,10 @@ import com.openaudio.assistant.providers.SystemTts
 import com.openaudio.assistant.providers.TtsFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -305,6 +310,7 @@ class AssistantService : Service() {
                 if (ringPos >= ring.size) ringPos = 0
                 val hit = engine.processFrame(frame, samplesPerFrame)
                 if (hit != null) {
+                    val wakeStarted = SystemClock.elapsedRealtime()
                     Log.d(TAG, "wake detected: $hit")
                     // 环形缓冲展开为顺序 PCM（声纹与内容确认共用）
                     var pcm = ByteArray(ring.size)
@@ -312,40 +318,79 @@ class AssistantService : Service() {
                     System.arraycopy(ring, 0, pcm, ring.size - ringPos, ringPos)
                     // 声纹高置信（≥0.60）通过时跳过内容确认：电视/旁人已在声纹层拦下，
                     // 再花数秒 ASR 验内容纯属冗余延迟（正常本人唤醒应秒级应答）
-                    var strongVoice = false
-                    // 第二层·声纹门禁：命中后继续录一小段尾音再校验（唤醒词尾音+呼气常在命中后），
-                    // 残句不可靠是难唤醒根因；补录后音频同时供内容确认（ASR 同样受益于完整窗口）
-                    if (Voiceprint.gateActive()) {
-                        val extra = ByteArray(rec.frameBytes * 17)
+                    val gateActive = Voiceprint.gateActive()
+                    val confirmEnabled = Config.wakeConfirmEnabled() && Config.wakeMode == "kws"
+                    val initialAudio = pcm
+                    val accepted = coroutineScope {
+                        // 内容确认先用命中前的完整窗口启动，和补录及声纹校验同时进行。
+                        val confirmation = if (confirmEnabled) async(Dispatchers.IO) {
+                            val started = SystemClock.elapsedRealtime()
+                            try {
+                                WakeConfirm.check(this@AssistantService, initialAudio).also {
+                                    Log.d(TAG, "wake content confirm preliminary ok=$it duration=${SystemClock.elapsedRealtime() - started}ms (audio=${initialAudio.size / 32000.0}s)")
+                                }
+                            } catch (e: CancellationException) {
+                                Log.d(TAG, "wake content confirm cancelled duration=${SystemClock.elapsedRealtime() - started}ms")
+                                throw e
+                            }
+                        } else null
                         var got = 0
-                        while (got < extra.size) {
-                            if (!rec.readFrame(frame)) break
-                            System.arraycopy(frame, 0, extra, got, frame.size)
-                            got += frame.size
+                        var earlyVoice: Voiceprint.VerifyResult? = null
+                        if (gateActive) {
+                            val extra = ByteArray(rec.frameBytes * 17)
+                            // 仅高置信结果允许提前结束补录；其余情况用完整音频再次校验。
+                            run {
+                                val earlyStarted = SystemClock.elapsedRealtime()
+                                val early = async(Dispatchers.Default) { Voiceprint.verifyEx(initialAudio) }
+                                while (got < extra.size && shouldListen()) {
+                                    if (early.isCompleted && earlyVoice == null) {
+                                        earlyVoice = early.await()
+                                        Log.d(TAG, "voiceprint early ok=${earlyVoice?.ok} best=${earlyVoice?.best} elapsed=${SystemClock.elapsedRealtime() - earlyStarted}ms")
+                                    }
+                                    if (earlyVoice?.let { it.ok && it.best >= 0.60f } == true) break
+                                    if (!rec.readFrame(frame)) break
+                                    System.arraycopy(frame, 0, extra, got, frame.size)
+                                    got += frame.size
+                                }
+                                if (earlyVoice == null) {
+                                    earlyVoice = early.await()
+                                    Log.d(TAG, "voiceprint early ok=${earlyVoice?.ok} best=${earlyVoice?.best} elapsed=${SystemClock.elapsedRealtime() - earlyStarted}ms")
+                                }
+                            }
+                            pcm += extra.copyOf(got)
+                        } else if (Config.voiceprintEnabled()) {
+                            Log.w(TAG, "声纹门禁开启但未就绪（引擎加载中或未录入），本次放行")
                         }
-                        pcm = pcm + extra
-                        val r = Voiceprint.verifyEx(pcm)
-                        strongVoice = r.ok && r.best >= 0.60f
-                        Log.d(TAG, "voiceprint gate ok=${r.ok} best=${r.best}(${r.name}) strong=$strongVoice (extra=${got / 32000.0}s total=${pcm.size / 32000.0}s)")
-                        if (!r.ok) continue
-                    } else if (Config.voiceprintEnabled()) {
-                        Log.w(TAG, "声纹门禁开启但未就绪（引擎加载中或未录入），本次放行")
+                        if (!shouldListen()) {
+                            confirmation?.cancel()
+                            return@coroutineScope false
+                        }
+                        val audio = pcm
+                        val earlyStrong = earlyVoice?.let { it.ok && it.best >= 0.60f } == true
+                        val voiceStarted = SystemClock.elapsedRealtime()
+                        val voice = if (earlyStrong) earlyVoice else if (gateActive) Voiceprint.verifyEx(audio) else null
+                        val strong = voice?.let { it.ok && it.best >= 0.60f } == true
+                        if (voice != null) Log.d(TAG, "voiceprint gate ok=${voice.ok} best=${voice.best}(${voice.name}) strong=$strong (extra=${got / 32000.0}s total=${audio.size / 32000.0}s verify=${SystemClock.elapsedRealtime() - voiceStarted}ms)")
+                        when {
+                            voice != null && !voice.ok -> { confirmation?.cancel(); false }
+                            strong -> { confirmation?.cancel(); true }
+                            else -> {
+                                val result = confirmation?.await() ?: WakeConfirm.Result.MATCH
+                                // 命中前音频可能缺尾音；预确认未命中时用完整补录重试，避免误拦截。
+                                if ((result == WakeConfirm.Result.MISMATCH || result == WakeConfirm.Result.INCOMPLETE) && got > 0 && shouldListen()) {
+                                    val started = SystemClock.elapsedRealtime()
+                                    WakeConfirm.confirm(this@AssistantService, audio).also {
+                                        Log.d(TAG, "wake content confirm full ok=$it duration=${SystemClock.elapsedRealtime() - started}ms")
+                                    }
+                                } else result != WakeConfirm.Result.MISMATCH
+                            }
+                        }
                     }
-                    // 第三层·误唤醒防护（内容确认）：ASR 转文字与唤醒词拼音匹配，
-                    // 不含唤醒词则静默忽略。只送尾部约 2.1s（唤醒词位于命中前后），
-                    // 减少上传与识别耗时；ASR 超 4s 超时放行（不因防护层卡死唤醒）
-                    if (Config.wakeConfirmEnabled() && Config.wakeMode == "kws" && !strongVoice) {
-                        val tailLen = rec.frameBytes * 52
-                        val tail = if (pcm.size > tailLen) {
-                            pcm.copyOfRange(pcm.size - tailLen, pcm.size)
-                        } else pcm
-                        val ok = WakeConfirm.confirm(this, tail)
-                        Log.d(TAG, "wake content confirm ok=$ok (audio=${tail.size / 32000.0}s)")
-                        if (!ok) continue
-                    }
+                    Log.d(TAG, "wake checks accepted=$accepted elapsed=${SystemClock.elapsedRealtime() - wakeStarted}ms")
+                    if (!accepted) continue
                     if (!shouldListen()) continue
                     try {
-                        runSession(rec, byWake = true)
+                        runSession(rec, byWake = true, wakeStarted = wakeStarted)
                     } catch (e: Exception) {
                         Log.e(TAG, "session crashed", e)
                         setState(State.ERROR, "会话异常：${e.message ?: ""}")
@@ -366,12 +411,13 @@ class AssistantService : Service() {
      * 一轮持续对话会话：聆听 → 识别 → LLM（可联网搜索）→ 播报 → 回聆听；
      * 用户静默 6 秒或主动停止则退出回待机。
      */
-    private suspend fun runSession(rec: Recorder, byWake: Boolean = false) {
+    private suspend fun runSession(rec: Recorder, byWake: Boolean = false, wakeStarted: Long = 0L) {
         stopSession = false
         Log.d(TAG, "session start (byWake=$byWake)")
         if (byWake) {
             // 命中后稍停片刻再应答（间隔可在设置页调，默认 500ms）：避免应答抢在用户尾音上
             delay(Config.wakeReplyDelayMs())
+            Log.d(TAG, "wake response preparing elapsed=${SystemClock.elapsedRealtime() - wakeStarted}ms")
             // 唤醒词命中：用当前 TTS 音色随机应答一句（按源+音色缓存，只合成一次）；失败回退「滴」
             setState(State.SPEAKING)
             val ok = try {
@@ -381,9 +427,11 @@ class AssistantService : Service() {
                 false
             }
             if (!ok) beep()
+            Log.d(TAG, "wake response playback finished elapsed=${SystemClock.elapsedRealtime() - wakeStarted}ms")
             // 排掉应答尾音在麦克风缓冲区的残留，防止回声被下一句录音误采
             val drain = ByteArray(rec.frameBytes)
             repeat(5) { rec.readFrame(drain) }   // ~200ms
+            Log.d(TAG, "wake ready to listen elapsed=${SystemClock.elapsedRealtime() - wakeStarted}ms")
         } else {
             beep()
         }
